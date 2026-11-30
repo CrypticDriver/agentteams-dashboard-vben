@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref, Teleport, Transition } from 'vue';
 
 import {
@@ -48,6 +48,24 @@ vi.mock('@/components/dashboard/agent-teams-dashboard.vue', () => ({
         'data-testid': 'dashboard',
       });
     },
+  }),
+}));
+
+// 回放页替身：点按钮 = 取回放包被拒（真页面在 401 时发 `unauthorized`）。
+vi.mock('./section-registry', () => ({
+  REPLAY_SECTION: 'replay',
+  resolveSection: () => ({
+    // eslint-disable-next-line vue/one-component-per-file -- 测试里就地定义替身组件
+    component: defineComponent({
+      emits: ['unauthorized'],
+      render() {
+        return h('button', {
+          'data-testid': 'replay-page',
+          onClick: () => this.$emit('unauthorized'),
+        });
+      },
+    }),
+    props: {},
   }),
 }));
 
@@ -121,13 +139,9 @@ describe('AtPage（页面外壳入口）', () => {
     expect(mocks.release).not.toHaveBeenCalled();
   });
 
-  it('回放页：过鉴权门，但不套外壳、不占用运行时', async () => {
+  it('回放页：不等鉴权门（原版没登录就能看），不套外壳、不占用运行时', async () => {
     mountBody(AtPage, { section: 'replay' });
-    expect(query('[data-testid="gate-view"]')).not.toBeNull();
-    expect(query('[data-section="replay"]')).toBeNull();
-
-    mocks.ready.value = true;
-    await nextTick();
+    await flushPromises();
 
     expect(query('[data-testid="gate-view"]')).toBeNull();
     expect(query('[data-testid="dashboard"]')).toBeNull();
@@ -135,7 +149,41 @@ describe('AtPage（页面外壳入口）', () => {
     expect(root).not.toBeNull();
     expect(root?.classList.contains('at-root')).toBe(true);
     expect(root?.classList.contains('at-page')).toBe(true);
+    expect(query('[data-testid="replay-page"]')).not.toBeNull();
     expect(mocks.acquireRuntime).not.toHaveBeenCalled();
+
+    mocks.ready.value = true;
+    await nextTick();
+    expect(query('[data-testid="replay-page"]')).not.toBeNull();
+    expect(mocks.acquireRuntime).not.toHaveBeenCalled();
+  });
+
+  it('回放页：取回放包被拒 → 显示门；登录放行后回到回放', async () => {
+    mountBody(AtPage, { section: 'replay' });
+    await flushPromises();
+    query('[data-testid="replay-page"]')?.click();
+    await nextTick();
+
+    expect(query('[data-testid="gate-view"]')).not.toBeNull();
+    expect(query('[data-section="replay"]')).toBeNull();
+    expect(mocks.acquireRuntime).not.toHaveBeenCalled();
+
+    mocks.ready.value = true;
+    await flushPromises();
+    expect(query('[data-testid="gate-view"]')).toBeNull();
+    expect(query('[data-testid="replay-page"]')).not.toBeNull();
+    expect(mocks.acquireRuntime).not.toHaveBeenCalled();
+  });
+
+  it('已登录时回放包仍被拒：不显示门（页面自己显示提示）', async () => {
+    mocks.ready.value = true;
+    mountBody(AtPage, { section: 'replay' });
+    await flushPromises();
+    query('[data-testid="replay-page"]')?.click();
+    await nextTick();
+
+    expect(query('[data-testid="gate-view"]')).toBeNull();
+    expect(query('[data-testid="replay-page"]')).not.toBeNull();
   });
 });
 

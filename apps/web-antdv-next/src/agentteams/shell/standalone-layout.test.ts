@@ -408,9 +408,37 @@ describe('StandaloneLayout：顶栏用户下拉', () => {
     expect(useAgentTeamsStore.getState().settingsOpen).toBe(true);
   });
 
-  it('回放页没有外壳，不给「设置」入口', async () => {
-    await mountLayout(REPLAY_PATH);
+  it('非 section 路由没有外壳，不给「设置」入口', async () => {
+    await mountLayout('/');
     expect(dropdown().menus).toEqual([]);
+  });
+
+  it.each([true, false])(
+    '回放页：不套布局、不过门，直接渲染路由页面（门放行=%s）',
+    async (ready) => {
+      mocks.ready.value = ready;
+      await mountLayout(REPLAY_PATH);
+
+      expect(testid('basic-layout')).toBeNull();
+      expect(testid('gate-view')).toBeNull();
+      expect(document.querySelector('.at-standalone-bare')).not.toBeNull();
+    },
+  );
+
+  it('从回放页切到 section 页面：回到布局（门没放行则是门）', async () => {
+    mocks.ready.value = false;
+    await mountLayout(REPLAY_PATH);
+    await router.push(TASKS_PATH);
+    await flushRouter();
+
+    expect(document.querySelector('.at-standalone-bare')).toBeNull();
+    expect(testid('gate-view')).not.toBeNull();
+
+    mocks.ready.value = true;
+    await router.push(CHAT_PATH);
+    await flushRouter();
+    expect(testid('gate-view')).toBeNull();
+    expect(testid('basic-layout')).not.toBeNull();
   });
 
   it.each(['dropdown-logout', 'dropdown-clear', 'layout-clear'])(

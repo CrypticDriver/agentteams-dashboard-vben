@@ -284,6 +284,24 @@ describe('ReplayPage：三种状态文案', () => {
     expect(mocks.timeline).not.toHaveBeenCalled();
   });
 
+  it('接口 401（没登录且 BFF 没放开按 id 读）→ 提示登录并通知外壳，不读审计', async () => {
+    respond({ replay: jsonResponse({ error: 'unauthorized' }, 401) });
+    const { wrapper } = await mountPage(`/agentteams/replay/${ID}`);
+    await settled();
+    expect(wrapper.element).toBeInstanceOf(HTMLElement);
+    expect(text(wrapper.element)).toBe('登录后才能查看该回放。');
+    expect(wrapper.emitted('unauthorized')).toHaveLength(1);
+    expect(requested('/api/agentteams/audit')).toEqual([]);
+    expect(mocks.timeline).not.toHaveBeenCalled();
+  });
+
+  it('取到回放包时不发 unauthorized', async () => {
+    respond({ replay: jsonResponse(makeBundle({ auditEvents: [audit()] })) });
+    const { wrapper } = await mountPage(`/agentteams/replay/${ID}`);
+    await settled();
+    expect(wrapper.emitted('unauthorized')).toBeUndefined();
+  });
+
   it.each([
     ['请求抛错', () => Promise.reject(new TypeError('fetch failed'))],
     ['响应不是 JSON', () => new Response('<html>', { status: 200 })],

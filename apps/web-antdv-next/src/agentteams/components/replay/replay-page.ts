@@ -51,17 +51,24 @@ export function filterRoomAuditEvents(
   });
 }
 
-/** 原版是服务端读 `<replayDir>/<id>.json`；读不到或不是 JSON 一律当作不存在。 */
-export async function fetchReplayBundle(
-  id: string,
-): Promise<null | ReplayBundle> {
+export type ReplayLoadResult =
+  | { bundle: ReplayBundle; status: 'ok' }
+  | { status: 'missing' }
+  | { status: 'unauthorized' };
+
+/**
+ * 原版是服务端读 `<replayDir>/<id>.json`；读不到或不是 JSON 一律当作不存在。
+ * 401 单独分出来：原版页面不需要登录，接口没对未登录放开时由外壳转去登录。
+ */
+export async function fetchReplayBundle(id: string): Promise<ReplayLoadResult> {
   try {
     const res = await atFetch(
       `/api/agentteams/replay/export?id=${encodeURIComponent(id)}`,
     );
-    if (!res.ok) return null;
-    return (await res.json()) as ReplayBundle;
+    if (res.status === 401) return { status: 'unauthorized' };
+    if (!res.ok) return { status: 'missing' };
+    return { bundle: (await res.json()) as ReplayBundle, status: 'ok' };
   } catch {
-    return null;
+    return { status: 'missing' };
   }
 }

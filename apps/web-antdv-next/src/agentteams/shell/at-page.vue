@@ -10,10 +10,11 @@
  * 3. 放行后占用应用级运行时（卸载时释放），渲染外壳
  *    `@/components/dashboard/agent-teams-dashboard.vue`。
  *
- * 回放页（原版 `app/replay/[id]`，独立路由、没有外壳）过门但不套外壳、不占用
- * 运行时。
+ * 回放页（原版 `app/replay/[id]`，独立路由、没有外壳）不套外壳、不占用运行时，
+ * 也不等鉴权门：原版这个页面不过 middleware，没登录就能看（链接即凭据）。只有
+ * 取回放包被拒（401，BFF 没把按 id 读放开）时才显示门，登录后回到回放。
  */
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 
 import AgentTeamsDashboard from '@/components/dashboard/agent-teams-dashboard.vue';
 import SectionErrorBoundary from '@/components/dashboard/section-error-boundary.vue';
@@ -36,6 +37,10 @@ ensureThemeInstalled();
 
 const { ready } = useEntryGate();
 const bare = computed(() => props.section === REPLAY_SECTION);
+const replayNeedsLogin = shallowRef(false);
+const gated = computed(
+  () => !ready.value && (!bare.value || replayNeedsLogin.value),
+);
 const replay = computed(() => resolveSection(REPLAY_SECTION));
 
 let release: (() => void) | null = null;
@@ -64,7 +69,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="!ready" class="at-page-gate">
+  <div v-if="gated" class="at-page-gate">
     <EntryGateView />
   </div>
   <div
@@ -74,7 +79,11 @@ onBeforeUnmount(() => {
   >
     <SectionErrorBoundary section-name="回放">
       <Suspense>
-        <component :is="replay.component" v-bind="replay.props" />
+        <component
+          :is="replay.component"
+          v-bind="replay.props"
+          @unauthorized="replayNeedsLogin = true"
+        />
         <template #fallback>
           <SectionSkeleton />
         </template>

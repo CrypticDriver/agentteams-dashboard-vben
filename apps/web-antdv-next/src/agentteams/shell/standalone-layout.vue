@@ -6,6 +6,8 @@
  * 原版侧栏（`Sidebar` / `MobileSidebar` / `WorkspaceNavigation`）的外观不再渲染，
  * 行为落在 Vben 的布局上：
  * - 入口鉴权门未放行时不渲染布局，只渲染门的界面（原版登录页独占视口）；
+ * - 回放页（原版 `app/replay/[id]`）是没有侧栏、没登录也能看的独立页面：不套布局、
+ *   不过这里的门，直接渲染路由页面（要不要登录由 `at-page.vue` 按接口结果决定）；
  * - 菜单按等级 / `taskBoardVisible` 裁剪，并带数字徽标（上限 `99+`）与红点；
  * - 品牌区副标题「管理工作区 / 团队工作区」；
  * - 点「助手」恢复上次所在的会话；
@@ -15,7 +17,7 @@
 import type { MenuRecordRaw } from '@vben/types';
 
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 
 import { BasicLayout, UserDropdown } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
@@ -26,7 +28,7 @@ import { useAccess } from '@/core/access';
 import { effectiveSection, sectionOfRoute } from '@/core/router-bridge';
 import { getSessionAdapter } from '@/core/session';
 import { useAgentTeamsStore } from '@/lib/agentteams-store';
-import { pageBySection } from '@/routes';
+import { AT_REPLAY_ROUTE_NAME, pageBySection } from '@/routes';
 import { Settings } from '@lucide/vue';
 
 import { useEntryGate } from './entry-gate';
@@ -54,7 +56,9 @@ const { agentRooms, countMap, sectionsWithNotifications } = useNavBadges();
 // 路由守卫生成的完整侧栏菜单；按等级 / 开关过滤、打上徽标后再交给布局。
 const allMenus: MenuRecordRaw[] = rememberFullMenus(accessStore.accessMenus);
 
-/** 当前路由对应的 section（等级不足时是实际呈现的那个）；回放页为 null。 */
+const bare = computed(() => route.name === AT_REPLAY_ROUTE_NAME);
+
+/** 当前路由对应的 section（等级不足时是实际呈现的那个）；非 section 路由为 null。 */
 const routeSection = computed(() => sectionOfRoute(route));
 const activeSection = computed(() =>
   routeSection.value === null
@@ -96,7 +100,7 @@ const levelLabel = computed(() => {
 
 const avatar = computed(() => preferences.app.defaultAvatar);
 
-// 「设置」对话框由页面外壳渲染，回放页没有外壳，所以只在 section 页面上给入口。
+// 「设置」对话框由页面外壳渲染，所以只在 section 页面上给入口。
 const userMenus = computed(() =>
   routeSection.value === null
     ? []
@@ -135,7 +139,10 @@ async function handleLogout() {
 </script>
 
 <template>
-  <EntryGateView v-if="!ready" />
+  <div v-if="bare" class="at-standalone-bare">
+    <RouterView />
+  </div>
+  <EntryGateView v-else-if="!ready" />
   <BasicLayout v-else @clear-preferences-and-logout="handleLogout">
     <template #logo-text>
       <span class="at-standalone-brand">
@@ -157,6 +164,11 @@ async function handleLogout() {
 </template>
 
 <style>
+/* 回放页不在 Vben 布局里：内容区高度按整个视口算（布局留下的变量可能是旧值）。 */
+.at-standalone-bare {
+  --vben-content-height: 100dvh;
+}
+
 /*
  * 品牌区在 Vben 的布局里（不在 `.at-root` 之内），所以不用本模块的原子类，
  * 颜色取宿主的主题变量。

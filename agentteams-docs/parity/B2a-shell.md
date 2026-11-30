@@ -25,7 +25,7 @@
 | app/page.tsx（状态机） | shell/entry-gate.ts | `/api/agentteams/mode` 探测 → `authMode`；探测本身失败按有状态模式、直接到登录页（不落「后端不可达」）；无状态：`/api/auth/session`，已登录写 `userLevel`（缺省 1）与 `sessionUser` 再查 `setup/status`，`reason === 'unreachable'` 或请求抛错 → 「后端不可达」，否则未登录并算 `staticReason`（`invalid` / 弹回的 `unauthorized` / null）、`staticDetail`、`dataPlaneRejected`，`defaultHomeservers` 取自 `/mode`；有状态：未登录读 `?setup=1`（`forceSetup`）与 `from=data401`（`dataPlaneRejected`）后查 `setup/backends`（`configured === false` 或强制 → 先配后端；请求失败时仅强制才配），已登录写 `userLevel`（缺省 3）与 `sessionUser` 再查 `setup/status`（失败按已完成）；render 分支顺序：不可达 → 加载中（不渲染）→ 无状态登录 → 后端配置 → 登录 → 首次启动向导 → 外壳 | 已转写-有偏差 | 原版是 `Home` 组件里的 state，整个应用只挂一次；转写后每个路由页面各有一份外壳，所以做成模块级单例：`ensureEntryGate()` 全应用只探测一次，`useEntryGate()` 返回 `{ ready, state, view }`。render 分支搬成纯函数 `entryGateView()`。新增开关 `setEntryGateEnabled()`（见下一行） |
 | （无） | core/query-client.ts 的 `entryGate` 选项 | 宿主自己管登录时 `installAgentTeams(app, { router, entryGate: false })`：门恒为就绪、不发探测请求 | 新增 | 任务指定的接口。关门后会话由宿主的会话适配器提供，等级与用户名还要由宿主写进 `useAgentTeamsStore`（见 `host-menu.md` 第 7 节）；这条路径只测了开关本身，没有端到端验证 |
 | app/page.tsx（各分支界面） | shell/entry-gate-view.vue | 「后端不可达」卡片（图标、标题、说明、「重试」= 整页刷新）；无状态登录页（`reason` / `detail` / `defaultHomeservers` / `fromData401`）；后端配置页（`reconfigure = forceSetup`）；登录页（`dataPlaneRejected`）；首次启动向导；登录成功 / 配置完成 / 向导完成 → `window.location.reload()` | 已转写-有偏差 | 原版这些界面独占视口；这里页面嵌在宿主布局的内容区，所以 Teleport 到 body、`position: fixed; inset: 0; z-index: 900`（高于 Vben 布局的 199–202，低于 antd 弹层的 1000），根节点带 `at-root`。同一时刻有多份外壳（keep-alive 标签页、布局 + 页面）时只由排在最前的持有者渲染一份 |
-| app/page.tsx（渲染外壳） | shell/at-page.vue | 门未放行：不渲染页面、不启动运行时，只渲染门的界面；放行：占用运行时（卸载时释放）并渲染外壳；门由未放行变放行时才占用，变回时释放；切换 section 不重复占用 | 已转写-有偏差 | 运行时见 1.2。回放页（原版 `app/replay/[id]`，独立路由，没有外壳也没有门）在这里过门、不套外壳、不占用运行时；`components/replay/replay-page.vue` 本身不在本任务范围。三个分支的根都是单个元素：门未放行的分支是一个空的 `<div class="at-page-gate">`，门的界面在它里面并传送到 body（原因见 2.4） |
+| app/page.tsx（渲染外壳） | shell/at-page.vue | 门未放行：不渲染页面、不启动运行时，只渲染门的界面；放行：占用运行时（卸载时释放）并渲染外壳；门由未放行变放行时才占用，变回时释放；切换 section 不重复占用 | 已转写-有偏差 | 运行时见 1.2。回放页（原版 `app/replay/[id]`，独立路由，没有外壳也没有门）在这里不等门、不套外壳、不占用运行时；只有取回放包被拒（401）时才显示门，登录后回到回放（见 `C9c-replay.md`）。三个分支的根都是单个元素：门未放行的分支是一个空的 `<div class="at-page-gate">`，门的界面在它里面并传送到 body（原因见 2.4） |
 | app/page.tsx（401 弹回只弹一次） | core/request.ts、core/session.ts（基础阶段已有，本任务未改） | 弹回：`core/session.ts` 的 `bounceToEntry()`；`?reason=unauthorized&from=data401` 的读取：`readAuthBounceParams()`；防循环：`core/request.ts` 把弹回时间戳存 `sessionStorage`，10 秒内的第二个 401 不再弹回、原样交还调用方 | 已转写-有偏差 | 弹回落在当前地址上（原版回到 `/`）；门只负责读参数 |
 
 测试：
@@ -147,11 +147,11 @@
 - 徽标写在 Vben 菜单项的 `badge` / `badgeType` / `badgeVariants` 上。Vben 的侧栏折叠成图标 + 提示、或菜单横排时，它自己不显示徽标，这两种形态下数字和红点看不到。
 - 菜单裁剪不看部署模式（清单里没有限定模式的页面）。
 - 「管理」组（原版侧栏没有）不带徽标。
-- 「设置」入口在 Vben 顶栏的用户下拉里，只在 section 页面上给（设置弹窗由页面外壳渲染，回放页没有外壳）。
+- 「设置」入口在 Vben 顶栏的用户下拉里，只在 section 页面上给（设置弹窗由页面外壳渲染）。
 - 角色名（管理员 / 团队成员 / 观察者）放在用户下拉的 `tagText`，用户名放 `text`；原版是下拉里的一行 `{用户名} · {角色}`。
 - 独立模式下退出登录经 Vben 的 `UserDropdown`，会先弹 Vben 自己的确认框；原版没有确认。宿主模式下工具栏里的账号菜单照原版直接退出。
 - 点「助手」恢复会话：Vben 的菜单项在自己的点击处理里 `stopPropagation`，布局也没有「菜单被点」的事件，所以在 document 的捕获阶段认 `a[role="menuitem"]` 的 `href`，推迟到菜单完成跳转后再恢复。
-- 独立布局自己过鉴权门，但不占用运行时：只打开回放页时没有页面占用运行时，菜单徽标全为零。
+- 独立布局自己过鉴权门，但不占用运行时。回放路由例外：不过门、不渲染 Vben 布局，直接渲染路由页面（原版回放页没有侧栏、没登录也能看）。
 - 原版的「收起导航」由 Vben 的侧栏折叠代替；`aside` 内上下键移动焦点的键盘逻辑保留在外壳里，但 Vben 菜单项没有 `data-nav-section`，所以只对本模块自己渲染的导航项生效。
 
 ### 2.3 路由化带来的地址差异
@@ -193,7 +193,7 @@
 ## 5. 需要其他任务或主控配合
 
 - （已处理）`lib/notification-nav.ts` 的 `openNotificationTarget` 已改用路由桥的 `getHash()` / `setHash()`，通知气泡直接调用它，不再自带一份。
-- `components/replay/replay-page.vue` 还没有转写；`at-page.vue` 对回放页的处理（过门、不套外壳）已就位，页面内容取决于 `shell/section-registry.ts` 对 `replay` 的解析结果。
+- （已处理）`components/replay/replay-page.vue` 已转写（C9c）；回放页不等门、不套外壳，见 `C9c-replay.md`。
 - 宿主模式下要让菜单徽标在本模块页面之外也更新，宿主布局需要自己 `acquireRuntime()` 并调 `applyNavBadges()`，见 `host-menu.md` 第 6 节。本任务只在独立模式的布局里接了徽标，宿主模式的接入没有实现也没有验证。
 - 各页面任务注意：页面组件挂在外壳的内容区里，不受 2.4 那条限制；但凡是直接当路由页面用的组件（`src/views/agentteams/**` 目前都只渲染 `<AtPage>`，已满足），根必须是单个元素，不能是 `TooltipProvider`、Teleport、多根或「注释 + 根」。
 - 模拟服务对 `GET /api/dashboard/theme/` 返回 404（联调时每次整页加载出现一次，控制台有一条 404；页面不受影响）。归模拟服务的归属方处理。

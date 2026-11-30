@@ -15,6 +15,11 @@ import {
 } from './replay-page';
 import ReplayTimeline from './replay-timeline.vue';
 
+const emit = defineEmits<{
+  /** 取回放包被拒（401）：外壳据此显示登录页，登录后回到本页。 */
+  unauthorized: [];
+}>();
+
 function first(value: unknown): null | string {
   const item = Array.isArray(value) ? value[0] : value;
   return typeof item === 'string' ? item : null;
@@ -27,11 +32,13 @@ const validId = computed(() => isReplayId(id.value));
 
 const bundle = shallowRef<null | ReplayBundle>(null);
 const loading = shallowRef(false);
+const unauthorized = shallowRef(false);
 
 watch(
   id,
   async (current, _previous, onCleanup) => {
     bundle.value = null;
+    unauthorized.value = false;
     if (!isReplayId(current)) {
       loading.value = false;
       return;
@@ -43,8 +50,10 @@ watch(
     loading.value = true;
     const loaded = await fetchReplayBundle(current);
     if (stale) return;
-    bundle.value = loaded;
+    bundle.value = loaded.status === 'ok' ? loaded.bundle : null;
+    unauthorized.value = loaded.status === 'unauthorized';
     loading.value = false;
+    if (unauthorized.value) emit('unauthorized');
   },
   { immediate: true },
 );
@@ -91,6 +100,13 @@ const createdAtText = computed(() =>
     data-replay-loading="true"
   >
     正在加载回放…
+  </div>
+  <div
+    v-else-if="unauthorized"
+    class="mx-auto max-w-3xl p-8 text-sm text-muted-foreground"
+    data-replay-unauthorized="true"
+  >
+    登录后才能查看该回放。
   </div>
   <div
     v-else-if="!bundle"
