@@ -57,6 +57,26 @@ describe('useActiveSection', () => {
       expect(result.activeSection.value).toBe('chat');
     });
 
+    it('刷新没有分层 hash 的页面（文件）留在原页', async () => {
+      const router = await setupTestRouter(
+        '/agentteams/console/resources/files',
+      );
+      expect(getHash()).toBe('#files');
+      const { result } = renderComposable(() => useActiveSection());
+      await flushRouter();
+      expect(result.activeSection.value).toBe('files');
+      expect(router.currentRoute.value.path).toBe(
+        '/agentteams/console/resources/files',
+      );
+    });
+
+    it('等级不足时直接打开文件页回退到成员与团队', async () => {
+      useAgentTeamsStore.setState({ userLevel: 1 });
+      await setupTestRouter('/agentteams/console/resources/files');
+      const { result } = renderComposable(() => useActiveSection());
+      expect(result.activeSection.value).toBe('resources');
+    });
+
     it('resolves a legacy flat hash and normalizes the URL in place', async () => {
       const router = await setupTestRouter('/');
       setHash('#workers');

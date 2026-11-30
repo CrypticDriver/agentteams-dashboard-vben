@@ -94,6 +94,8 @@ function show(
         ? h(
             Button,
             {
+              // 两个汉字的按钮文案（「撤销」）不要被自动插空格。
+              autoInsertSpace: false,
               onClick: (event: MouseEvent) => {
                 action.onClick(event);
                 if (!event.defaultPrevented) notification.destroy(id);

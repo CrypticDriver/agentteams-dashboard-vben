@@ -1,6 +1,10 @@
 import { watch } from 'vue';
 
-import { effectiveSection, getHash } from '@/core/router-bridge';
+import {
+  effectiveSection,
+  getHash,
+  isKnownSection as isRouteSection,
+} from '@/core/router-bridge';
 import { getSessionAdapter } from '@/core/session';
 import { useHitlInboxStore } from '@/lib/hitl-inbox';
 import { resolveHash } from '@/lib/nav-hash';
@@ -48,6 +52,12 @@ function resolveInitialSection(): string {
       applyDeepLinks(resolved);
       // 等级不足的页面按外壳的回退呈现（路由桥同口径）。
       return effectiveSection(resolved.section, getSessionAdapter().getLevel());
+    }
+    // 原版没有分层 hash 的页面（文件）虚拟 hash 就是 section id；它有独立路由，
+    // 刷新要留在原页（路由桥 `hashToLocation` 同口径）。
+    const flat = hash.split('?')[0] ?? '';
+    if (isRouteSection(flat)) {
+      return effectiveSection(flat, getSessionAdapter().getLevel());
     }
   }
 
