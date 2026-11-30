@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   hasSection,
+  isBareSection,
   isConversationSection,
   REPLAY_SECTION,
   resolveSection,
   sectionFile,
+  TRACING_DEMO_SECTION,
 } from './section-registry';
 
 const SECTIONS = '../components/dashboard/sections';
@@ -66,6 +68,19 @@ describe('sectionFile（原版 sectionMap）', () => {
     expect(sectionFile(REPLAY_SECTION)).toBe(
       '../components/replay/replay-page.vue',
     );
+  });
+
+  it('链路追踪演示页：独立入口文件，和回放页一样不套外壳', () => {
+    expect(sectionFile(TRACING_DEMO_SECTION)).toBe(
+      '../components/tracing-demo/tracing-demo-page.vue',
+    );
+    expect(hasSection(TRACING_DEMO_SECTION)).toBe(true);
+    expect(resolveSection(TRACING_DEMO_SECTION).props).toEqual({});
+    expect(isBareSection(TRACING_DEMO_SECTION)).toBe(true);
+    expect(isBareSection(REPLAY_SECTION)).toBe(true);
+    for (const page of atPages) {
+      expect(isBareSection(page.section)).toBe(false);
+    }
   });
 });
 

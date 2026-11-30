@@ -251,15 +251,26 @@ describe('useNavBadges', () => {
     expect(result.countMap.value['my-teams']).toBe(3);
   });
 
-  it('运行时没在跑时邀请仍计入我的团队', () => {
+  it('运行时没在跑时邀请与未读通知都不计（数据已不再更新）', () => {
     useInviteStore.setState({
       invites: { '!x:hs': { roomId: '!x:hs', sender: '@a:hs' } },
     });
+    useNotificationStore.setState({
+      notifications: [notify('Worker 上线', 'w1 已就绪')],
+    });
     const { result } = renderComposable(() => useNavBadges());
+    expect(result.countMap.value['my-teams']).toBe(0);
+    expect(result.sectionsWithNotifications.value.size).toBe(0);
+
+    runtime.value = fakeRuntime({});
     expect(result.countMap.value['my-teams']).toBe(1);
+    expect([...result.sectionsWithNotifications.value]).toEqual([
+      'team-agents',
+    ]);
   });
 
   it('红点：5 分钟内的未读通知按关键词归到 section', () => {
+    runtime.value = fakeRuntime({});
     useNotificationStore.setState({
       notifications: [notify('Worker 上线', 'w1 已就绪')],
     });
@@ -296,6 +307,7 @@ describe('useNavBadges', () => {
   });
 
   it('红点：已读的、超过 5 分钟的、不含关键词的都不算', () => {
+    runtime.value = fakeRuntime({});
     useNotificationStore.setState({
       notifications: [
         notify('worker', '', { read: true }),

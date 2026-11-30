@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from '@vben/vite-config';
@@ -45,6 +46,35 @@ function agentTeamsDefine(env: Record<string, string>): Record<string, string> {
   );
 }
 
+/**
+ * 独立运行模式的 index.html：页面标题 / 描述 / 图标同原版 `app/layout.tsx` 的
+ * metadata，并按环境变量替换宿主的站点统计占位符（宿主没有插件替换它，统计脚本
+ * 总会被加载；这里默认为空 = 不加载）。
+ */
+function agentTeamsStandaloneHtml(
+  html: string,
+  env: Record<string, string>,
+): string {
+  const logo = readFileSync(
+    new URL('src/agentteams/shell/assets/agentteams-logo.svg', import.meta.url),
+  ).toString('base64');
+  return html
+    .replaceAll('<%= VITE_APP_BAIDU_CODE %>', env.VITE_APP_BAIDU_CODE ?? '')
+    .replace(
+      /<title>[^<]*<\/title>/,
+      '<title>AgentTeams Dashboard - AI 集群管理面板</title>',
+    )
+    .replace(
+      /<meta name="description" content="[^"]*" \/>/,
+      '<meta name="description" content="AgentTeams 控制器仪表盘，管理 Workers、Teams、Managers 和基础设施" />',
+    )
+    .replaceAll(/\s*<meta name="(?:keywords|author)" content="[^"]*" \/>/g, '')
+    .replace(
+      /<link rel="icon" href="[^"]*" \/>/,
+      `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${logo}" />`,
+    );
+}
+
 export default defineConfig(async (config) => {
   const env = loadEnv(
     config?.mode ?? 'development',
@@ -61,18 +91,12 @@ export default defineConfig(async (config) => {
     application: {},
     vite: {
       define: agentTeamsDefine(env),
-      // 宿主 index.html 里的 `<%= VITE_APP_BAIDU_CODE %>` 没有插件替换，站点统计
-      // 脚本总会被加载。独立运行模式按环境变量替换（默认为空 = 不加载）。
       plugins: atStandalone
         ? [
             {
               name: 'agentteams-standalone-html',
               transformIndexHtml: {
-                handler: (html: string) =>
-                  html.replaceAll(
-                    '<%= VITE_APP_BAIDU_CODE %>',
-                    env.VITE_APP_BAIDU_CODE ?? '',
-                  ),
+                handler: (html: string) => agentTeamsStandaloneHtml(html, env),
                 order: 'pre' as const,
               },
             },

@@ -3,7 +3,7 @@ import type { NotificationItem } from '@vben/layouts';
 
 import type { SystemTenantApi } from '#/api/system/tenant';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 
 import { useAccess } from '@vben/access';
 import { AuthenticationLoginExpiredModal, useVbenModal } from '@vben/common-ui';
@@ -30,6 +30,7 @@ import { formatDateTime, openWindow } from '@vben/utils';
 
 import { message, Tooltip } from 'antdv-next';
 
+import { menusIncludeAgentTeams } from '#/agentteams/routes';
 import {
   getUnreadNotifyMessageCount,
   getUnreadNotifyMessageList,
@@ -57,6 +58,14 @@ const [HelpModal, helpModalApi] = useVbenModal({
   connectedComponent: Help,
 });
 const { isDark } = usePreferences();
+
+// AgentTeams：把未读数字 / 红点写到侧栏菜单上。无界面；菜单里有 AgentTeams 的页面才加载。
+const AgentTeamsNavBadges = defineAsyncComponent(
+  () => import('#/agentteams/shell/host-nav-badges'),
+);
+const hasAgentTeamsMenu = computed(() =>
+  menusIncludeAgentTeams(accessStore.accessMenus),
+);
 
 const menus = computed(() => [
   {
@@ -321,6 +330,7 @@ watch(
       </Tooltip>
     </template>
     <template #extra>
+      <AgentTeamsNavBadges v-if="hasAgentTeamsMenu" />
       <AuthenticationLoginExpiredModal
         v-model:open="accessStore.loginExpired"
         :avatar

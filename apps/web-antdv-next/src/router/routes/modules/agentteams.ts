@@ -8,7 +8,8 @@
  *   `#/views/agentteams/**` 下的薄路由页；
  * - 原版侧栏没有的页面（审计、总览、成员与团队容器页）照常注册、不进侧栏；
  * - 旧 section 别名（workers / teams）重定向到「团队与Agent」并带 `?tab=`；
- * - 回放页、插件页不进菜单。
+ * - 回放页、插件页不进菜单；链路追踪演示页（原版 `/tracing-demo`）只在
+ *   `VITE_AT_TRACING_DEMO=true` 时注册，同样不进菜单。
  *
  * 默认（yudao）模式菜单来自后端，这里的路由都不进菜单（`hideInMenu`），只保证
  * 规范路径可达；`VITE_AT_STATIC_MENU=true` 时才把这套静态菜单显示出来，并且和
@@ -36,12 +37,14 @@ import {
   atAliases,
   atHiddenRoutes,
   atMenus,
+  atTracingDemoRoute,
   pageBySection,
   pagesOfMenu,
 } from '#/agentteams/routes';
 
 const standalone = import.meta.env.VITE_AT_STANDALONE === 'true';
 const staticMenu = standalone || import.meta.env.VITE_AT_STATIC_MENU === 'true';
+const tracingDemo = import.meta.env.VITE_AT_TRACING_DEMO === 'true';
 
 /**
  * 清单里的 lucide 图标名 → 组件（图标随包内置，不依赖在线图标服务）。只有一级
@@ -134,7 +137,10 @@ const aliasRoutes: RouteRecordRaw[] = atAliases.map((alias) => ({
   }),
 }));
 
-const hiddenRoutes: RouteRecordRaw[] = atHiddenRoutes.map((route) => ({
+const hiddenRoutes: RouteRecordRaw[] = [
+  ...atHiddenRoutes,
+  ...(tracingDemo ? [atTracingDemoRoute] : []),
+].map((route) => ({
   component: viewOf(route.view),
   meta: { hideInMenu: true, title: route.title },
   name: route.routeName,

@@ -137,6 +137,16 @@
 | 同上 | 同上 | 「保存配置」→ `PUT` 当前表单；成功 → 触发 `save`（弹窗写缓存后表单按新 `revision` 重建，Secret Key 输入清空）；操作进行中两个按钮都禁用 | 已转写 | — |
 | 同上 | 同上 | 「应用到 Worker」：只列运行时为 hermes / qwenpaw 的 Worker 复选框；「应用到所选 Worker（重建生效）」在操作中、有未保存修改、尚未保存过、一个都没选时禁用；点击 → `POST { action: 'apply', workers, revision }`，逐个 Worker 显示结果（成功 `role="status"`，失败 `role="alert"`） | 已转写 | 单测 1 条 |
 
+### 链路追踪演示页（原版 `app/tracing-demo/page.tsx`，后补）
+
+| 源文件 | 目标文件 | 功能点 / 交互（逐条） | 状态 | 备注 |
+| --- | --- | --- | --- | --- |
+| app/tracing-demo/page.tsx | components/tracing-demo/tracing-demo-page.vue；路由 `/agentteams/tracing-demo`（`views/agentteams/tracing-demo/index.vue`） | 不带外壳的独立页：标题区「AgentTeams / Observability」「多运行时 Worker 链路追踪」「本机隔离演示 / fixture 标签表示使用测试模型响应」+ 整个链路追踪页 | 已转写 | 单测 1 条；浏览器已验（独立模式，开关开 / 关各一次） |
+| 同上 | `routes.ts` 的 `atTracingDemoRoute` + 路由模块 | 演示开关：原版服务端环境变量 `AGENTTEAMS_TRACING_DEMO=true` 才可见，否则 404 | 已转写-有偏差 | 换成构建变量 `VITE_AT_TRACING_DEMO=true`：未开时路由不注册（独立模式落到模块兜底，回助手页；宿主模式是宿主的 404）。开关从「运行时」变成「构建时」 |
+| 同上 | `shell/at-page.vue`、`shell/standalone-layout.vue` | 不套外壳、不套布局、不启动外壳的常驻轮询；照常过登录门（原版这个页面过 middleware） | 已转写 | 单测：`at-page.test.ts`、`router-bridge.test.ts`、`section-registry.test.ts` |
+
+原版演示场景还依赖后端的 `AGENTTEAMS_AUTH_DISABLED` 与 `AGENTTEAMS_TRACING_DEMO_SCOPE`（服务端逻辑，不在前端范围）；模拟服务没有实现这种免登录演示形态，验证时用管理员登录后打开。
+
 ## 偏差与未验证
 
 ### 原版缺陷照留（5 条，均未修）

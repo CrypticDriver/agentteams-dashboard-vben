@@ -41,7 +41,7 @@
 
 - 源 11 个文件（9 个组件 `.tsx` + `use-millforge-core.ts` + `millforge-dialog.test.tsx`），3727 行。
 - 目标 16 个文件，6866 行：12 个 `.vue`（9 个对应源组件 + 3 个拆出的子 SFC）、2 个 `.ts`（`use-millforge-core.ts`、`millforge-modules-tab.ts`）、2 个测试（迁移的 `millforge-dialog.test.ts` + 新增 `millforge.save.test.ts`）。
-- 没有 `未转写` 项；`已转写-有偏差` 1 项（入口卡图片资源缺失）。
+- 没有 `未转写` 项；`已转写-有偏差` 1 项（入口卡图片的地址，见偏差 1；图片资源已补）。
 
 ## 通用约定（下表不再逐行重复）
 
@@ -59,7 +59,7 @@
 | --- | --- | --- | --- | --- |
 | millforge-dialog.tsx（`MillforgeDialog`） | millforge-dialog.vue | 1) 标题「千锻 — {团队名}」，副标题「注入 / 自定义团队 / 模块更新 / 注入历史」。2) `data-testid="millforge-dialog"`；桌面端最宽 900px、最高 80vh，手机端全屏。3) 遮罩 / Esc / 关闭按钮 → 发 `update:open(false)`，自身不改 `open`。4) `open` 为真才挂主体，主体以团队名为 key。 | 已转写 | |
 | millforge-dialog.tsx（内部 `MillforgeDialogBody`） | millforge-dialog-body.vue | 1) 四个 tab：注入（默认）/ 自定义团队 / 模块更新 / 注入历史；切走的 tab 内容卸载，但 `core` 状态在四个 tab 间共享、不丢。2) 注入 tab 自上而下：源与模板包 → 模板选择 →「编译预览」按钮（`data-testid="millforge-compile"`；没选中模板包或编译中禁用；编译中显示转圈）+ 说明「编译仅预览 SOUL——注入才写入 Worker CR」→ 编译失败时红色提示「编译失败」+ 分段错误文本 → 有 build 时显示「编译预览（build {id} · 模板 \| 自定义（team_json））」+ 预览 + 注入面板。3) 点「编译预览」→ `compileWithTemplate(当前团队名)`。4) 自定义团队 tab 的兜底团队名 = 当前团队名。5) 模块更新 tab 默认目标 = 当前团队，`canInstall` 透传。6) 注入成功（含部分失败）→ 发 `injected`。 | 已转写 | 源内部组件拆出 |
-| millforge-entry-card.tsx | millforge-entry-card.vue | 1) 整卡是一个按钮（`data-testid="millforge-card"`，`aria-label="千锻"`）：logo + 「千锻」+「注入 / 自定义 / 模块更新 / 历史」+ 右箭头。2) 点击 → 发 `click`。3) `disabled` 为真：按钮原生禁用 + `aria-disabled="true"` + 半透明、禁用光标，`title` 显示 `disabledReason`；点击不发事件。4) 非禁用：无 `title`、无 `aria-disabled`，悬浮变底色。 | 已转写-有偏差 | logo 资源在目标工程里不存在，当前会显示成裂图（见下） |
+| millforge-entry-card.tsx | millforge-entry-card.vue | 1) 整卡是一个按钮（`data-testid="millforge-card"`，`aria-label="千锻"`）：logo + 「千锻」+「注入 / 自定义 / 模块更新 / 历史」+ 右箭头。2) 点击 → 发 `click`。3) `disabled` 为真：按钮原生禁用 + `aria-disabled="true"` + 半透明、禁用光标，`title` 显示 `disabledReason`；点击不发事件。4) 非禁用：无 `title`、无 `aria-disabled`，悬浮变底色。 | 已转写-有偏差 | logo 改为 import `shell/assets/millforge-logo.svg`（与原版文件字节相同），地址形态不同（见偏差 1） |
 
 ### 注入 tab
 

@@ -10,7 +10,10 @@ interface WebAntdPreferencesExtension {
   tenantMode: 'multi' | 'single';
 }
 
-/** AgentTeams 独立运行模式（VITE_AT_STANDALONE=true）：前端路由、默认首页为助手，不用宿主的锁屏/站内信 */
+/**
+ * AgentTeams 独立运行模式（VITE_AT_STANDALONE=true）：前端路由、默认首页为助手，
+ * 不用宿主的锁屏/站内信；页面标题固定为原版那一个（不随路由变）。
+ */
 const atStandalone = import.meta.env.VITE_AT_STANDALONE === 'true';
 
 /**
@@ -25,7 +28,9 @@ export const overridesPreferences = defineOverridesPreferences({
     accessMode: atStandalone ? 'frontend' : 'backend',
     name: import.meta.env.VITE_APP_TITLE,
     enableRefreshToken: true,
-    ...(atStandalone ? { defaultHomePath: '/agentteams/workbench/space' } : {}),
+    ...(atStandalone
+      ? { defaultHomePath: '/agentteams/workbench/space', dynamicTitle: false }
+      : {}),
   },
   ...(atStandalone
     ? { widget: { lockScreen: false, notification: false } }

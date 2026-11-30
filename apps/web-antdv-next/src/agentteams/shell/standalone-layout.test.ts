@@ -366,6 +366,7 @@ describe('StandaloneLayout：菜单裁剪与徽标', () => {
         },
       ],
     });
+    runtime.value = fakeRuntime(0);
     await mountLayout(TASKS_PATH);
     expect(find(lastMenus(), '成员与团队').badgeType).toBe('dot');
 

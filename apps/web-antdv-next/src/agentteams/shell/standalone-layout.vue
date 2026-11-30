@@ -28,7 +28,7 @@ import { useAccess } from '@/core/access';
 import { effectiveSection, sectionOfRoute } from '@/core/router-bridge';
 import { getSessionAdapter } from '@/core/session';
 import { useAgentTeamsStore } from '@/lib/agentteams-store';
-import { AT_REPLAY_ROUTE_NAME, pageBySection } from '@/routes';
+import { isBareRouteName, pageBySection } from '@/routes';
 import { Settings } from '@lucide/vue';
 
 import { useEntryGate } from './entry-gate';
@@ -56,7 +56,7 @@ const { agentRooms, countMap, sectionsWithNotifications } = useNavBadges();
 // 路由守卫生成的完整侧栏菜单；按等级 / 开关过滤、打上徽标后再交给布局。
 const allMenus: MenuRecordRaw[] = rememberFullMenus(accessStore.accessMenus);
 
-const bare = computed(() => route.name === AT_REPLAY_ROUTE_NAME);
+const bare = computed(() => isBareRouteName(route.name));
 
 /** 当前路由对应的 section（等级不足时是实际呈现的那个）；非 section 路由为 null。 */
 const routeSection = computed(() => sectionOfRoute(route));
@@ -164,7 +164,7 @@ async function handleLogout() {
 </template>
 
 <style>
-/* 回放页不在 Vben 布局里：内容区高度按整个视口算（布局留下的变量可能是旧值）。 */
+/* 回放页、链路追踪演示页不在 Vben 布局里：内容区高度按整个视口算（布局留下的变量可能是旧值）。 */
 .at-standalone-bare {
   --vben-content-height: 100dvh;
 }

@@ -31,6 +31,7 @@ import type { Ref } from 'vue';
 import type {
   LocationQuery,
   LocationQueryRaw,
+  RouteLocationNormalized,
   RouteLocationRaw,
   Router,
 } from 'vue-router';
@@ -441,6 +442,39 @@ function syncFromStore(router: Router, section: string): void {
   if (location) go(router, location, syncingFromRoute);
 }
 
+/** 规范路径的访问在宿主后端菜单里有对应路由时，返回要换去的菜单路由位置。 */
+function menuLocationOf(
+  router: Router,
+  to: RouteLocationNormalized,
+): null | (RouteLocationRaw & { replace: true }) {
+  if (
+    to.name === AT_PLUGIN_ROUTE_NAME &&
+    router.hasRoute(AT_PLUGIN_MENU_ROUTE_NAME)
+  ) {
+    return {
+      hash: to.hash,
+      name: AT_PLUGIN_MENU_ROUTE_NAME,
+      params: to.params,
+      query: to.query,
+      replace: true,
+    };
+  }
+  const page = pageByRouteName(to.name);
+  if (
+    page &&
+    to.name === page.routeName &&
+    router.hasRoute(page.menuRouteName)
+  ) {
+    return {
+      hash: to.hash,
+      name: page.menuRouteName,
+      query: to.query,
+      replace: true,
+    };
+  }
+  return null;
+}
+
 /**
  * 安装双向同步；返回卸载函数。同一时刻只有一个 router 生效，重复安装会先卸掉
  * 上一个。只响应清单内的 section 路由，对宿主其它路由没有任何动作。
@@ -454,37 +488,23 @@ export function installRouterBridge(router: Router): () => void {
 
   // 宿主后端菜单里有这页时，把规范路径的访问换到菜单路由上，菜单/面包屑/标签
   // 页才认得。独立模式没有菜单路由，这里什么都不做。
-  const removeBefore = router.beforeEach((to) => {
-    if (
-      to.name === AT_PLUGIN_ROUTE_NAME &&
-      router.hasRoute(AT_PLUGIN_MENU_ROUTE_NAME)
-    ) {
-      return {
-        hash: to.hash,
-        name: AT_PLUGIN_MENU_ROUTE_NAME,
-        params: to.params,
-        query: to.query,
-        replace: true,
-      };
+  const removeBefore = router.beforeEach(
+    (to) => menuLocationOf(router, to) ?? true,
+  );
+
+  // 整页加载时宿主的首次导航可能抢在这里安装之前跑完守卫（本模块是懒加载的），
+  // 上面的守卫收不到；落在规范路径上时在这里补换一次。
+  function settle(to: RouteLocationNormalized): void {
+    const menuLocation = menuLocationOf(router, to);
+    if (menuLocation) {
+      router.replace(menuLocation).catch(() => {});
+      return;
     }
-    const page = pageByRouteName(to.name);
-    if (
-      page &&
-      to.name === page.routeName &&
-      router.hasRoute(page.menuRouteName)
-    ) {
-      return {
-        hash: to.hash,
-        name: page.menuRouteName,
-        query: to.query,
-        replace: true,
-      };
-    }
-    return true;
-  });
+    syncFromRoute(to);
+  }
 
   const removeAfter = router.afterEach((to, _from, failure) => {
-    if (!failure) syncFromRoute(to);
+    if (!failure) settle(to);
   });
 
   const unsubscribe = useSectionStore.subscribe((state, prev) => {
@@ -497,7 +517,7 @@ export function installRouterBridge(router: Router): () => void {
   router.isReady().then(
     () => {
       if (!cancelled && lastSyncedPath === null) {
-        syncFromRoute(router.currentRoute.value);
+        settle(router.currentRoute.value);
       }
     },
     () => {},

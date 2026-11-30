@@ -9,7 +9,7 @@ import { CircleSlash, Link2, Loader2 } from '@lucide/vue';
  */
 const props = defineProps<{
   hasBlocks: boolean;
-  state: DisplayMessage['turnState'];
+  state?: DisplayMessage['turnState'];
 }>();
 </script>
 

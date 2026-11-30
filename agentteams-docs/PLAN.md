@@ -64,6 +64,7 @@ agentteams-docs/                     启动说明、对照清单、验收用例�
 | workers、teams | 别名路由 `/agentteams/console/resources/workers`、`/teams`（重定向到 team-agents 并带 `?tab=`） | 不在侧栏（旧 section 别名） |
 | 插件页 | `/agentteams/plugin/:routeId?plugin=<pluginId>` | 不在侧栏（原版入口：设置 → 管理 的插件菜单）；宿主菜单「管理」组里的隐藏项 |
 | replay | `/agentteams/replay/:id`（`?eventId=`） | 不在侧栏（回放页） |
+| tracing-demo | `/agentteams/tracing-demo` | 不在侧栏（链路追踪演示页，仅 `VITE_AT_TRACING_DEMO=true` 时注册） |
 
 侧栏顺序：助手、我的团队、工作台、资产中心、成员与团队；组内顺序即上表顺序。分组目录路由是 `/agentteams/group/<workbench\|assets\|members>`，访问时重定向到组内第一页。宿主（后端菜单）模式的接入方式见 `host-menu.md`。
 

@@ -11,9 +11,12 @@ import {
   atHiddenRoutes,
   atMenus,
   atPages,
+  atTracingDemoRoute,
   buildHostMenus,
+  isBareRouteName,
   isPageVisible,
   isPluginRouteName,
+  menusIncludeAgentTeams,
   pageByPath,
   pageByRouteName,
   pageBySection,
@@ -199,7 +202,7 @@ describe('页面清单', () => {
       ...groupMenus.map((menu) => menu.routeName),
       ...atPages.flatMap((page) => [page.routeName, page.menuRouteName]),
       ...atAliases.map((alias) => alias.routeName),
-      ...atHiddenRoutes.flatMap((route) => [
+      ...[...atHiddenRoutes, atTracingDemoRoute].flatMap((route) => [
         route.routeName,
         ...(route.menuRouteName ? [route.menuRouteName] : []),
       ]),
@@ -608,6 +611,49 @@ describe('模块路由表', () => {
         expect(current(router).matched).toHaveLength(1);
       }
     });
+  });
+
+  it('链路追踪演示页：缺省不注册（原版未开演示开关时 404）', () => {
+    expect(
+      flatten(moduleRoutes).some(
+        (route) => route.name === atTracingDemoRoute.routeName,
+      ),
+    ).toBe(false);
+    expect(
+      JSON.stringify(buildHostMenus()).includes(atTracingDemoRoute.view),
+    ).toBe(false);
+  });
+
+  it('链路追踪演示页：VITE_AT_TRACING_DEMO=true 时注册为不进菜单的独立路由', async () => {
+    await withEnv(
+      { VITE_AT_STANDALONE: 'true', VITE_AT_TRACING_DEMO: 'true' },
+      async (records) => {
+        const record = records.find(
+          (route) => route.name === atTracingDemoRoute.routeName,
+        );
+        expect(record?.path).toBe('/agentteams/tracing-demo');
+        expect(record?.meta?.hideInMenu).toBe(true);
+        expect(record?.component).toBeTypeOf('function');
+        expect(menuTree(records)).toEqual(SIDEBAR);
+        const router = createRouter({
+          history: createMemoryHistory(),
+          routes: stubbed(records),
+        });
+        // 不被独立模式的兜底路由抢走。
+        await router.push('/agentteams/tracing-demo');
+        expect(current(router).name).toBe(atTracingDemoRoute.routeName);
+        expect(isBareRouteName(current(router).name)).toBe(true);
+      },
+    );
+  });
+
+  it('不套布局的路由只有回放页和链路追踪演示页', () => {
+    expect(isBareRouteName('AgentTeamsReplay')).toBe(true);
+    expect(isBareRouteName(atTracingDemoRoute.routeName)).toBe(true);
+    for (const page of atPages) {
+      expect(isBareRouteName(page.routeName)).toBe(false);
+    }
+    expect(isBareRouteName(undefined)).toBe(false);
   });
 
   it('宿主静态菜单（VITE_AT_STATIC_MENU）：五项之外多一组「管理」', async () => {
@@ -1565,6 +1611,36 @@ describe('宿主后端菜单路由', () => {
     });
   });
 
+  it('安装前首次导航已停在规范路径：补换到菜单路由', async () => {
+    const router = makeRouter(menuRoutes);
+    await router.push('/agentteams/workbench/tasks?project=P1');
+    expect(current(router).name).toBe('AgentTeamsTasks');
+    installRouterBridge(router);
+    await vi.waitFor(() => {
+      expect(current(router).name).toBe('AtMenuTasks');
+    });
+    expect(current(router).query).toEqual({ project: 'P1' });
+    expect(useSectionStore.getState().activeSection).toBe('tasks');
+  });
+
+  it('导航进行到一半才安装（守卫没赶上）：导航结束后补换到菜单路由', async () => {
+    const router = makeRouter(menuRoutes);
+    let release!: () => void;
+    const hostGuard = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    router.beforeEach(() => hostGuard.then(() => true));
+    const pending = router.push('/agentteams/console/system/overview');
+    await settle();
+    installRouterBridge(router);
+    release();
+    await pending;
+    await vi.waitFor(() => {
+      expect(current(router).name).toBe('AtMenuOverview');
+    });
+    expect(useSectionStore.getState().activeSection).toBe('overview');
+  });
+
   it('菜单路由上的房间深链同样消费', async () => {
     const router = makeRouter(menuRoutes);
     installRouterBridge(router);
@@ -1574,5 +1650,32 @@ describe('宿主后端菜单路由', () => {
       expect(current(router).query).toEqual({});
     });
     expect(current(router).name).toBe('AtMenuChat');
+  });
+});
+
+describe('menusIncludeAgentTeams', () => {
+  it('宿主自己的菜单：没有', () => {
+    expect(menusIncludeAgentTeams([])).toBe(false);
+    expect(
+      menusIncludeAgentTeams([
+        { children: [{ path: '/system/user' }], path: '/system' },
+        { path: '/agentteams-other' },
+      ]),
+    ).toBe(false);
+  });
+
+  it('后端菜单路径、规范路径、嵌在宿主目录下的都认', () => {
+    expect(menusIncludeAgentTeams([{ path: '/agentteams/menu/chat' }])).toBe(
+      true,
+    );
+    expect(
+      menusIncludeAgentTeams([{ path: pageBySection('tasks')?.path ?? '' }]),
+    ).toBe(true);
+    expect(
+      menusIncludeAgentTeams([
+        { path: '/system' },
+        { children: [{ path: '/agentteams/menu/workbench' }], path: '/ai' },
+      ]),
+    ).toBe(true);
   });
 });

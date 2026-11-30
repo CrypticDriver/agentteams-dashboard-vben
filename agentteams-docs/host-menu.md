@@ -35,7 +35,7 @@
 | 进不进侧栏 | 不进（`hideInMenu`） | 进 |
 
 - 之所以有两套：yudao 子菜单的路径恒为"父路径/自身 path"，而原版的路径层级和侧栏层级不是一回事（Tracing 的路径在 `console/governance` 下，侧栏在「工作台」里），用后端菜单拼不出规范路径。顶层前缀用 `/agentteams/menu` 是为了和规范路径、静态目录路由（`/agentteams/group/<id>`）都不相撞。
-- 路由桥（`core/router-bridge.ts`）按路由名认页，不按路径：访问规范路径时，如果对应的 `AtMenu*` 路由已注册，就原地换到菜单路由（保留 query 和 hash，不新增历史记录），于是侧栏高亮、面包屑、标签页都落在菜单项上；模块内部的跳转（`setActiveSection`、深链、插件 `navigate`）同样优先走菜单路由。菜单路由不存在（没入库、当前角色没授权、独立模式）时停在规范路径，页面照常渲染，只是侧栏没有对应的高亮项。
+- 路由桥（`core/router-bridge.ts`）按路由名认页，不按路径：访问规范路径时，如果对应的 `AtMenu*` 路由已注册，就原地换到菜单路由（保留 query 和 hash，不新增历史记录），于是侧栏高亮、面包屑、标签页都落在菜单项上；模块内部的跳转（`setActiveSection`、深链、插件 `navigate`）同样优先走菜单路由。整页加载时宿主的首次导航可能在路由桥装好之前就结束了，这种情况下导航结束后会补换一次（地址栏先是规范路径，随即换成菜单路径）。菜单路由不存在（没入库、当前角色没授权、独立模式）时停在规范路径，页面照常渲染，只是侧栏没有对应的高亮项。
 - 对外的链接、文档、深链一律写规范路径（完整清单见 `PLAN.md` 的「路由清单」）；不要把 `/agentteams/menu/…` 写进外部链接，它取决于菜单怎么入库。
 - 深链参数两条路由通用（`?room=`、`?q=`、`?project=`、`?loop=`、`?tab=`、`?entity=` 等，见「路由清单」）；插件页是 `…/plugin/<routeId>?plugin=<pluginId>`。
 
@@ -58,13 +58,18 @@
 
 ## 6. 菜单徽标（数字与红点）
 
-原版侧栏上的未读数字和红点做成了可复用的函数，在 `apps/web-antdv-next/src/agentteams/shell/nav-badges.ts`。独立模式的布局（`shell/standalone-layout.vue`）已经接好并有测试；**宿主模式的布局没有接，下面是接入方法，本身没有实现也没有验证过**。
+原版侧栏上的未读数字和红点做成了可复用的函数，在 `apps/web-antdv-next/src/agentteams/shell/nav-badges.ts`。两种模式都已接好：
+
+- 独立模式：`shell/standalone-layout.vue`。
+- 宿主模式：`src/layouts/basic.vue` 里挂了一个无界面组件 `shell/host-nav-badges.ts`，它把徽标写到宿主自己的侧栏菜单上。菜单里没有本模块的页面时这个组件不加载，对宿主没有任何影响。
+
+宿主模式的验证范围：在浏览器里跑过后端菜单和静态菜单（第 5 节）两种方式，宿主后端用的是一个只实现登录、权限信息、菜单接口的桩，不是真实的 yudao 后端。验证到的行为：侧栏数字与独立模式一致；点到宿主自己的页面约 5 秒后徽标清掉，回到本模块页面后恢复；宿主自己菜单项上的徽标不受影响。
 
 ### 6.1 提供了什么
 
 | 导出 | 作用 |
 | --- | --- |
-| `useNavBadges()` | 返回 `{ countMap, sectionsWithNotifications, agentRooms, workerCount, teamCount, managerCount }`，都是 `ComputedRef`。在组件 `setup` 或 `effectScope` 里调用。只读运行时和 store，自己不发请求、不占用运行时 |
+| `useNavBadges()` | 返回 `{ countMap, sectionsWithNotifications, agentRooms, workerCount, teamCount, managerCount }`，都是 `ComputedRef`。在组件 `setup` 或 `effectScope` 里调用。只读运行时和 store，自己不发请求、不占用运行时；运行时没在跑时数字全为零、红点全无 |
 | `applyNavBadges(menus, context)` | 给一棵 `MenuRecordRaw` 菜单树打徽标，返回新树，不改入参。规范路径和 `/agentteams/menu/…` 两种路径都认，路径末尾的 `/` 忽略；不认识的菜单项（宿主自己的页面）连同它自己的徽标原样保留；本模块的菜单项每次都重写 `badge` / `badgeType` / `badgeVariants`，计数归零后徽标随之消失 |
 | `menuBadge(menuId, context)` / `pageBadge(section, context)` | 单个一级菜单 / 单个子项的徽标，返回 `{ badge?, badgeType, badgeVariants }` 或 `null`。不用 `applyNavBadges` 而要自己画徽标时用 |
 | `formatBadgeCount(n)` | 超过 99 写作 `99+` |
@@ -81,66 +86,50 @@
 - 「管理」组原版侧栏没有，不带徽标。
 - Vben 的侧栏折叠成只剩图标、或者菜单横排时，Vben 自己不显示 `badge`，这两种形态下数字和红点看不到。
 
-### 6.3 宿主布局里怎么接
+### 6.3 宿主布局里的接法
 
-徽标数据来自应用级运行时（`core/runtime.ts`）。运行时只在有人占用时才跑：本模块的页面打开时会占用，离开 5 秒后停。所以分两种情况：
+`src/layouts/basic.vue` 里已经有：
 
-- 只要求「在本模块页面里时菜单徽标是对的」：布局里不用占用运行时，只做下面的 `watch`。
-- 要求「在宿主自己的页面上菜单徽标也在更新」：布局还要自己 `acquireRuntime()`，卸载时调用它返回的释放函数。代价是轮询和 Matrix 长轮询在整个登录期间常驻。
+```vue
+<script setup>
+import { menusIncludeAgentTeams } from '#/agentteams/routes';
 
-```ts
-// 宿主布局（如 src/layouts/basic.vue）的 <script setup> 里。示意，未验证。
-import { computed, onBeforeUnmount, watch } from 'vue';
-import { useRoute } from 'vue-router';
-
-import { useAccessStore } from '@vben/stores';
-
-import { useAccess } from '#/agentteams/core/access';
-import { effectiveSection, sectionOfRoute } from '#/agentteams/core/router-bridge';
-import { acquireRuntime } from '#/agentteams/core/runtime';
-import { applyNavBadges, useNavBadges } from '#/agentteams/shell/nav-badges';
-
-const accessStore = useAccessStore();
-const route = useRoute();
-const { level } = useAccess();
-const { countMap, sectionsWithNotifications } = useNavBadges();
-
-// 可选：让徽标在宿主自己的页面上也更新。
-const releaseRuntime = acquireRuntime();
-onBeforeUnmount(releaseRuntime);
-
-// 路由守卫生成的菜单当全集；写回 store 的是打过徽标的副本，不能再拿它当全集。
-const baseMenus = accessStore.accessMenus;
-
-const activeSection = computed(() => {
-  const section = sectionOfRoute(route);
-  return section === null ? null : effectiveSection(section, level.value);
-});
-
-watch(
-  [countMap, sectionsWithNotifications, activeSection],
-  ([counts, notified, active]) => {
-    accessStore.setAccessMenus(
-      applyNavBadges(baseMenus, {
-        activeSection: active,
-        countMap: counts,
-        sectionsWithNotifications: notified,
-      }),
-    );
-  },
-  { immediate: true },
+const AgentTeamsNavBadges = defineAsyncComponent(
+  () => import('#/agentteams/shell/host-nav-badges'),
 );
+const hasAgentTeamsMenu = computed(() =>
+  menusIncludeAgentTeams(accessStore.accessMenus),
+);
+</script>
+
+<template>
+  <BasicLayout>
+    <template #extra>
+      <AgentTeamsNavBadges v-if="hasAgentTeamsMenu" />
+    </template>
+  </BasicLayout>
+</template>
 ```
 
-注意：
+宿主换了布局文件时照这个样子挂一次即可；也可以在布局的 `setup` 里直接调 `useHostNavBadges(options)`，效果相同。
 
-- `acquireRuntime()` 会启动本模块的全部常驻请求（健康检查、Worker / 团队 / Manager / 用户列表、Matrix 同步等），要在登录之后、且 `installAgentTeams()` 已经执行过之后调用（它依赖安装时保存的应用上下文）。
-- 宿主如果在别处重新生成菜单（切换租户、刷新权限），`baseMenus` 要跟着换成新的全集。
+| 选项（组件 prop 同名） | 缺省 | 说明 |
+| --- | --- | --- |
+| `holdRuntime` | `false` | 缺省只有打开着本模块页面时徽标才有数，离开约 5 秒后清掉（徽标数据来自应用级运行时 `core/runtime.ts`，它只在本模块页面打开时才跑）。设为 `true` 后布局存活期间一直占用运行时，在宿主自己的页面上徽标也在更新；代价是健康检查、Worker / 团队 / Manager / 用户列表的轮询和 Matrix 长轮询在整个登录期间常驻。这个选项只有单元测试，没有在浏览器里验证过 |
+| `restoreChat` | `true` | 点「助手」后恢复上次所在的会话，见 6.4 |
+
+工作方式和几个边界：
+
+- 每次都拿 store 里现有的菜单算一遍，只有徽标真的变了才写回 `accessStore`。所以宿主在别处重新生成菜单（切换租户、刷新权限）后会自动跟上，不需要通知本模块。
+- 菜单里没有本模块的菜单项时一次都不写；宿主自己菜单项上的 `badge` 原样保留。
 - 菜单的可见性在宿主模式下由后端菜单的角色授权决定，这里不做裁剪。独立模式用的是 `shell/standalone-menu.ts` 的 `filterStandaloneMenus(menus, { level, taskBoardVisible })`（按清单里的 `minLevel` / `hiddenByFlag`），它按规范路径认页面，静态菜单模式（第 5 节）的路径也是规范路径，想按等级裁剪时可以复用（没有在静态菜单模式下验证过）。
+- 要自己画徽标（不用 Vben 的 `badge` 字段）时，用 6.1 的 `useNavBadges()` 加 `menuBadge()` / `pageBadge()`。
 
 ### 6.4 点「助手」恢复上次会话
 
-原版点侧栏的「助手」时，如果上次所在的房间仍是可进的助手会话，会直接回到那个房间。Vben 的菜单项渲染成 `<a role="menuitem" :href>`，并在自己的点击处理里 `stopPropagation`，布局拿不到「菜单被点」的事件。独立模式的做法是在 document 的捕获阶段监听点击，用 `shell/standalone-menu.ts` 的 `isMenuItemClick(event, href)` 认出「助手」菜单项，推迟到菜单完成跳转后调 `restoreChatRoom(agentRooms.value)`。宿主布局要这个行为时照做即可，`href` 用 `router.resolve('<助手菜单的路径>').href`（后端菜单下是 `/agentteams/menu/chat`）。不接的话点「助手」只是进到聊天页，打开哪个房间由聊天页自己决定。
+原版点侧栏的「助手」时，如果上次所在的房间仍是可进的助手会话，会直接回到那个房间。Vben 的菜单项渲染成 `<a role="menuitem" :href>`，并在自己的点击处理里 `stopPropagation`，布局拿不到「菜单被点」的事件。所以两种模式都是在 document 的捕获阶段监听点击，用 `shell/standalone-menu.ts` 的 `isMenuItemClick(event, href)` 认出「助手」菜单项，推迟到菜单完成跳转后调 `restoreChatRoom(agentRooms.value)`。宿主模式下由 `host-nav-badges` 一并处理（后端菜单的 `/agentteams/menu/chat` 和静态菜单的规范路径都认），不想要时传 `restoreChat: false`：点「助手」就只是进到聊天页，打开哪个房间由聊天页自己决定。
+
+宿主模式下这一条的验证：恢复逻辑有单元测试；浏览器里只核对了监听认的标记（`a[role="menuitem"]` 与 `href`）和 Vben 实际渲染出来的一致，没有单独做「切房 → 离开 → 点助手 → 回到原房间」的端到端用例。
 
 ## 7. 入口鉴权门与会话
 

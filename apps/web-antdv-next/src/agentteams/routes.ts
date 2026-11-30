@@ -109,9 +109,9 @@ export interface AtAliasDef {
   target: string;
 }
 
-/** 不进菜单的页面（回放、插件注册的页面）。 */
+/** 不进菜单的页面（回放、插件注册的页面、链路追踪演示页）。 */
 export interface AtHiddenRouteDef {
-  id: 'plugin' | 'replay';
+  id: 'plugin' | 'replay' | 'tracing-demo';
   /** 宿主后端菜单路由名（只有插件页有：宿主菜单的「管理」组里带一条隐藏项）。 */
   menuRouteName?: string;
   path: string;
@@ -418,6 +418,7 @@ export const atAliases: readonly AtAliasDef[] = [
 
 export const AT_REPLAY_ROUTE_NAME = 'AgentTeamsReplay';
 export const AT_PLUGIN_ROUTE_NAME = 'AgentTeamsPlugin';
+export const AT_TRACING_DEMO_ROUTE_NAME = 'AgentTeamsTracingDemo';
 /** 宿主后端菜单里插件页的路由名。 */
 export const AT_PLUGIN_MENU_ROUTE_NAME = 'AtMenuPlugin';
 
@@ -443,6 +444,25 @@ export const atHiddenRoutes: readonly AtHiddenRouteDef[] = [
     view: 'agentteams/plugin/index',
   },
 ];
+
+/**
+ * 链路追踪演示页（原版 `app/tracing-demo`）。原版只在服务端环境变量
+ * `AGENTTEAMS_TRACING_DEMO=true` 时可见，否则 404；这里对应构建变量
+ * `VITE_AT_TRACING_DEMO=true`，路由模块据此决定注册与否，所以不放进
+ * `atHiddenRoutes`。
+ */
+export const atTracingDemoRoute: AtHiddenRouteDef = {
+  id: 'tracing-demo',
+  path: `${AT_ROUTE_PREFIX}/tracing-demo`,
+  routeName: AT_TRACING_DEMO_ROUTE_NAME,
+  title: '链路追踪演示',
+  view: 'agentteams/tracing-demo/index',
+};
+
+/** 不套外壳、独立模式下也不套布局的路由（回放页、链路追踪演示页）。 */
+export function isBareRouteName(name: unknown): boolean {
+  return name === AT_REPLAY_ROUTE_NAME || name === AT_TRACING_DEMO_ROUTE_NAME;
+}
 
 const pagesBySection = new Map(atPages.map((page) => [page.section, page]));
 const pagesByRouteName = new Map<string, AtPageDef>();
@@ -483,6 +503,23 @@ export function pageByRouteName(name: unknown): AtPageDef | undefined {
 /** 按规范路径找页面（末尾 `/` 忽略）。 */
 export function pageByPath(path: string): AtPageDef | undefined {
   return pagesByPath.get(path.length > 1 ? path.replace(/\/+$/, '') : path);
+}
+
+interface MenuPathNode {
+  children?: readonly MenuPathNode[];
+  path: string;
+}
+
+/** 菜单树里有没有本模块的菜单项（规范路径或宿主后端菜单路径，嵌在宿主目录下也算）。 */
+export function menusIncludeAgentTeams(
+  menus: readonly MenuPathNode[],
+): boolean {
+  return menus.some(
+    (menu) =>
+      menu.path === AT_ROUTE_PREFIX ||
+      menu.path.startsWith(`${AT_ROUTE_PREFIX}/`) ||
+      (menu.children ? menusIncludeAgentTeams(menu.children) : false),
+  );
 }
 
 export interface AtVisibilityContext {

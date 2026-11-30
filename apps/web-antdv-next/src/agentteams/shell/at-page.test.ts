@@ -52,22 +52,31 @@ vi.mock('@/components/dashboard/agent-teams-dashboard.vue', () => ({
 }));
 
 // 回放页替身：点按钮 = 取回放包被拒（真页面在 401 时发 `unauthorized`）。
-vi.mock('./section-registry', () => ({
-  REPLAY_SECTION: 'replay',
-  resolveSection: () => ({
-    // eslint-disable-next-line vue/one-component-per-file -- 测试里就地定义替身组件
-    component: defineComponent({
-      emits: ['unauthorized'],
-      render() {
-        return h('button', {
-          'data-testid': 'replay-page',
-          onClick: () => this.$emit('unauthorized'),
-        });
-      },
+vi.mock('./section-registry', () => {
+  // eslint-disable-next-line vue/one-component-per-file -- 测试里就地定义替身组件
+  const replayPage = defineComponent({
+    emits: ['unauthorized'],
+    render() {
+      return h('button', {
+        'data-testid': 'replay-page',
+        onClick: () => this.$emit('unauthorized'),
+      });
+    },
+  });
+  // eslint-disable-next-line vue/one-component-per-file -- 测试里就地定义替身组件
+  const tracingDemoPage = defineComponent({
+    render: () => h('main', { 'data-testid': 'tracing-demo-page' }),
+  });
+  return {
+    isBareSection: (section: string) =>
+      section === 'replay' || section === 'tracing-demo',
+    REPLAY_SECTION: 'replay',
+    resolveSection: (section: string) => ({
+      component: section === 'replay' ? replayPage : tracingDemoPage,
+      props: {},
     }),
-    props: {},
-  }),
-}));
+  };
+});
 
 beforeEach(() => {
   mocks.ready = ref(false);
@@ -172,6 +181,25 @@ describe('AtPage（页面外壳入口）', () => {
     await flushPromises();
     expect(query('[data-testid="gate-view"]')).toBeNull();
     expect(query('[data-testid="replay-page"]')).not.toBeNull();
+    expect(mocks.acquireRuntime).not.toHaveBeenCalled();
+  });
+
+  it('链路追踪演示页：照常过鉴权门；放行后不套外壳、不占用运行时', async () => {
+    mountBody(AtPage, { section: 'tracing-demo' });
+    await flushPromises();
+
+    expect(query('[data-testid="gate-view"]')).not.toBeNull();
+    expect(query('[data-testid="tracing-demo-page"]')).toBeNull();
+
+    mocks.ready.value = true;
+    await flushPromises();
+    expect(query('[data-testid="gate-view"]')).toBeNull();
+    expect(query('[data-testid="dashboard"]')).toBeNull();
+    const root = query('[data-section="tracing-demo"]');
+    expect(root?.classList.contains('at-root')).toBe(true);
+    expect(root?.querySelector('[data-testid="tracing-demo-page"]')).not.toBe(
+      null,
+    );
     expect(mocks.acquireRuntime).not.toHaveBeenCalled();
   });
 

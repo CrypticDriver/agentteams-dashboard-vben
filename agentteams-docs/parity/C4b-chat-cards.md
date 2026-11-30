@@ -10,7 +10,7 @@
 - `C/agent-activity-track.tsx`（房间底部活动条）
 - `P/artifact-state-badge.tsx`、`P/release-controls.tsx`（工件三态徽标与放行控制；`P/` 其余文件不在本批）
 
-8 个源文件全部已转写，没有 `未转写` 项。源测试 57 条里迁了 56 条，1 条因依赖别批组件留了 `it.todo`（见「测试对照」）。
+8 个源文件全部已转写，没有 `未转写` 项。源测试 57 条全部迁移（其中 1 条依赖 `MessageBubble`，在该组件落地后补回，见「测试对照」）。
 
 ## 通用约定（下表不再逐行重复）
 
@@ -157,16 +157,16 @@
 | C/intervention-card.test.tsx | C/intervention-card.test.ts | 16 | 16 | 逐条；store mock 改为返回 `computed` |
 | C/review-report-card.test.tsx | C/review-report-card.test.ts | 8 | 8 | ④ 原版 `rerender` → `setProps`；⑤ 多断言了一次写后重新拉取 |
 | C/views/workflow-card.test.tsx | C/views/workflow-card.test.ts | 16 | 16 | 逐条 |
-| C/agent-presence-card.test.tsx | C/agent-presence-card.test.ts | 7 | 6 | 未迁移 1 条：「MessageBubble：人类发送者的头像不挂卡且仍不可点」——要挂载 `./views/MessageBubble`（别批，尚未落地），留了 `it.todo`（带行级 lint disable 与原因）。直达链接的断言按偏差 1 调整：`href` 断言为 `hashHref(tasksHash('proj-1'))`，点击后断言 `getHash() === tasksHash('proj-1')` |
+| C/agent-presence-card.test.tsx | C/agent-presence-card.test.ts | 7 | 7 | 「MessageBubble：人类发送者的头像不挂卡且仍不可点」最初留作 `it.todo`，`MessageBubble` 落地后已按原版补回。直达链接的断言按偏差 1 调整：`href` 断言为 `hashHref(tasksHash('proj-1'))`，点击后断言 `getHash() === tasksHash('proj-1')` |
 | C/agent-activity-track.test.tsx | C/agent-activity-track.test.ts | 3 | 3 | 逐条 |
 | （源无） | C/agent-presence-card.test.ts 补①②③ | — | +3 | 转写补充：指针开合与 150ms 余量、点头像立即关、键盘聚焦打开且焦点留在头像 / 焦点进卡内不关 |
 | （源无） | P/release-controls.test.ts | — | +6 | 转写补充：查询门控、按钮出现条件、放行 / 撤销载荷、写后重新拉取、失败提示、只读级别 |
 
-合计：源 57 条 → 迁移 56 条、未迁移 1 条（`it.todo`）；另补 9 条。
+合计：源 57 条 → 迁移 57 条；另补 9 条。
 
 ## 需要主控或其他任务配合
 
-1. **MessageBubble 落地后**：把在场卡测试里的 `it.todo` 换成原版那条用例（源 `agent-presence-card.test.tsx` 的「MessageBubble：人类发送者的头像不挂卡且仍不可点」），并去掉上面那行 lint disable。
+1. ~~MessageBubble 落地后把在场卡测试里的 `it.todo` 换成原版用例~~ 已完成。
 2. **在场卡键盘焦点**：是否按源码注释的意图修（见「同原版的问题行为」1），请主控定；本批按运行时行为照搬。
 3. **MessageBubble 接入在场卡**：默认插槽里放头像按钮（单个根元素），四个 prop 直接从消息上取，不需要 ChatRoom 多传参数。
 4. **ChatRoom 接入干预卡 / 审查报告卡**：`onAnswer` / `onSend` 用函数 prop 传（`:on-answer` / `:on-send`），`onAnswer` 必须把「是否写入房间」作为返回值带回来。

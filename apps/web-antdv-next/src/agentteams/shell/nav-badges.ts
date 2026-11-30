@@ -90,7 +90,11 @@ export function useNavBadges(): NavBadges {
         (room) => (roomMeta.value[room.id]?.unreadCount ?? 0) > 0,
       ).length,
   );
-  const inviteCount = computed(() => Object.keys(invitePending.value).length);
+  // 邀请与通知留在各自的 store 里，运行时停了也还在；停了就不再计，免得宿主自己的
+  // 页面上留着不再更新的数字和红点。
+  const inviteCount = computed(() =>
+    runtime.value ? Object.keys(invitePending.value).length : 0,
+  );
   const chatCount = unreadRoomCount;
   const teamChatCount = computed(
     () =>
@@ -115,6 +119,7 @@ export function useNavBadges(): NavBadges {
 
   const sectionsWithNotifications = computed(() => {
     const sectionSet = new Set<string>();
+    if (!runtime.value) return sectionSet;
     const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
     notifications.value.forEach((n) => {
       if (!n.read && n.timestamp > fiveMinutesAgo) {

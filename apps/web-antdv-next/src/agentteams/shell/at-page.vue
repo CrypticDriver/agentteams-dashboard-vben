@@ -13,6 +13,9 @@
  * 回放页（原版 `app/replay/[id]`，独立路由、没有外壳）不套外壳、不占用运行时，
  * 也不等鉴权门：原版这个页面不过 middleware，没登录就能看（链接即凭据）。只有
  * 取回放包被拒（401，BFF 没把按 id 读放开）时才显示门，登录后回到回放。
+ *
+ * 链路追踪演示页（原版 `app/tracing-demo`）同样不套外壳、不占用运行时，但照常
+ * 过鉴权门（原版这个页面过 middleware）。
  */
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 
@@ -24,7 +27,11 @@ import { acquireRuntime } from '@/core/runtime';
 
 import { useEntryGate } from './entry-gate';
 import EntryGateView from './entry-gate-view.vue';
-import { REPLAY_SECTION, resolveSection } from './section-registry';
+import {
+  isBareSection,
+  REPLAY_SECTION,
+  resolveSection,
+} from './section-registry';
 
 import '@/styles/index.css';
 
@@ -36,12 +43,22 @@ const props = defineProps<{
 ensureThemeInstalled();
 
 const { ready } = useEntryGate();
-const bare = computed(() => props.section === REPLAY_SECTION);
+const bare = computed(() => isBareSection(props.section));
+const isReplay = computed(() => props.section === REPLAY_SECTION);
 const replayNeedsLogin = shallowRef(false);
 const gated = computed(
-  () => !ready.value && (!bare.value || replayNeedsLogin.value),
+  () => !ready.value && (!isReplay.value || replayNeedsLogin.value),
 );
-const replay = computed(() => resolveSection(REPLAY_SECTION));
+const barePage = computed(() => resolveSection(props.section));
+const bareListeners = computed(() =>
+  isReplay.value
+    ? {
+        unauthorized: () => {
+          replayNeedsLogin.value = true;
+        },
+      }
+    : {},
+);
 
 let release: (() => void) | null = null;
 watch(
@@ -77,12 +94,12 @@ onBeforeUnmount(() => {
     class="at-root at-page overflow-y-auto custom-scrollbar bg-background"
     :data-section="section"
   >
-    <SectionErrorBoundary section-name="回放">
+    <SectionErrorBoundary :section-name="isReplay ? '回放' : '链路追踪演示'">
       <Suspense>
         <component
-          :is="replay.component"
-          v-bind="replay.props"
-          @unauthorized="replayNeedsLogin = true"
+          :is="barePage.component"
+          v-bind="barePage.props"
+          v-on="bareListeners"
         />
         <template #fallback>
           <SectionSkeleton />

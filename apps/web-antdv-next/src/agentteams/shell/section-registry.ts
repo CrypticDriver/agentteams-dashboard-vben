@@ -24,6 +24,7 @@ const loaders: Record<string, SectionLoader> = import.meta.glob<SectionModule>([
   '../components/dashboard/sections/chat/ChatSection.vue',
   '../components/plugins/plugin-route-view.vue',
   '../components/replay/replay-page.vue',
+  '../components/tracing-demo/tracing-demo-page.vue',
 ]);
 
 const SECTIONS_DIR = '../components/dashboard/sections';
@@ -55,9 +56,18 @@ export const SECTION_FILES: Record<string, string> = {
 
 /** 回放页（原版 `app/replay/[id]`）在本表里的 section id；不进 section store。 */
 export const REPLAY_SECTION = 'replay';
+/** 链路追踪演示页（原版 `app/tracing-demo`）；同样不进 section store。 */
+export const TRACING_DEMO_SECTION = 'tracing-demo';
+
+/** 不套外壳的页面（原版 `app/` 下独立于 `page.tsx` 的两个路由）。 */
+export function isBareSection(section: string): boolean {
+  return section === REPLAY_SECTION || section === TRACING_DEMO_SECTION;
+}
 
 const PLUGIN_ROUTE_VIEW_FILE = '../components/plugins/plugin-route-view.vue';
 const REPLAY_PAGE_FILE = '../components/replay/replay-page.vue';
+const TRACING_DEMO_PAGE_FILE =
+  '../components/tracing-demo/tracing-demo-page.vue';
 
 export interface ResolvedSection {
   /** 页面组件（懒加载）；未转写时是占位组件。 */
@@ -75,6 +85,7 @@ export interface ResolvedSection {
 /** section 的入口文件；未知 section 同原版回落到总览。 */
 export function sectionFile(section: string): string {
   if (section === REPLAY_SECTION) return REPLAY_PAGE_FILE;
+  if (section === TRACING_DEMO_SECTION) return TRACING_DEMO_PAGE_FILE;
   if (isPluginSectionId(section)) return PLUGIN_ROUTE_VIEW_FILE;
   return SECTION_FILES[section] ?? (SECTION_FILES.overview as string);
 }

@@ -88,6 +88,7 @@
 | mobile-sidebar.tsx | components/dashboard/mobile-sidebar.vue | 窄屏抽屉：点遮罩关闭、「关闭导航」按钮、品牌区、`WorkspaceNavigation`、底部「设置」（先关抽屉再开设置） | 已转写-有偏差 | 组件照原版转写，**不渲染**；窄屏导航用 Vben 自己的抽屉菜单。framer-motion 的进出动画换成 `<Transition>` + CSS（`at-mobile-sidebar-backdrop` / `at-mobile-sidebar-panel`） |
 | （无） | shell/nav-badges.ts | `useNavBadges()`：`countMap`（`team-agents` = 团队数 + Worker 数、`managers`、`chat` = 可进的助手会话里有未读的房间数、`my-teams` = 已加入且有未读的团队房间数 + 待接受邀请数、`my-workbench` = 「等我」总数）、`sectionsWithNotifications`（5 分钟内未读通知按关键词归到 `team-agents` / `managers` / `chat`）、`agentRooms`；`formatBadgeCount`；`menuBadge` / `pageBadge` / `applyNavBadges`（规范路径与 `/agentteams/menu/…` 都认，不认识的菜单项原样保留，不改入参）；`restoreChatRoom` | 新增 | 计算逻辑逐条取自原版外壳的 `countMap` / `sectionsWithNotifications` 与 `WorkspaceNavigation`。原版侧栏没有的「管理」组不带徽标。接入说明见 `host-menu.md` 第 6 节 |
 | （无） | shell/standalone-layout.vue、shell/standalone-menu.ts、shell/mode.ts | 独立模式：门未放行时只渲染门的界面、不渲染 Vben 布局；菜单按等级 / `taskBoardVisible` 过滤并打徽标后写回 `accessStore`；品牌区副标题；用户下拉（用户名、角色标签、「设置」、退出登录）；点「助手」菜单后恢复上次会话 | 已转写-有偏差 | 见第 2 节 2.2 |
+| app/layout.tsx（`metadata`） | `vite.config.ts` 的 `agentteams-standalone-html` 插件、`src/preferences.ts` | 页面标题「AgentTeams Dashboard - AI 集群管理面板」、描述、图标 `agentteams-logo.svg` | 已转写-有偏差 | 只在独立模式生效（宿主模式用宿主自己的标题与图标）；图标以内联 data URI 写进 `index.html`；独立模式关掉宿主的「标题随路由变」，标题固定为原版那一个。浏览器已验 |
 
 测试：
 
@@ -194,13 +195,14 @@
 
 - （已处理）`lib/notification-nav.ts` 的 `openNotificationTarget` 已改用路由桥的 `getHash()` / `setHash()`，通知气泡直接调用它，不再自带一份。
 - （已处理）`components/replay/replay-page.vue` 已转写（C9c）；回放页不等门、不套外壳，见 `C9c-replay.md`。
-- 宿主模式下要让菜单徽标在本模块页面之外也更新，宿主布局需要自己 `acquireRuntime()` 并调 `applyNavBadges()`，见 `host-menu.md` 第 6 节。本任务只在独立模式的布局里接了徽标，宿主模式的接入没有实现也没有验证。
+- 宿主模式的菜单徽标已接入：`src/layouts/basic.vue` 挂无界面组件 `shell/host-nav-badges.ts`（菜单里有本模块页面时才加载），用法与选项见 `host-menu.md` 第 6 节。缺省只在打开着本模块页面时有数，离开约 5 秒后清掉；要在宿主自己的页面上也更新，传 `holdRuntime`（只有单元测试）。运行时没在跑时邀请数和通知红点也不再计，避免宿主页面上留着不更新的徽标。浏览器验证用的是宿主后端桩（只实现登录 / 权限信息 / 菜单），后端菜单与静态菜单两种方式都跑过，不是真实的 yudao 后端。
+- 整页加载规范路径时，宿主首次导航可能先于路由桥安装结束，原先不会换到菜单路由（侧栏不高亮、标签页多开一个）。宿主模式首次浏览器联调时发现，已改为导航结束后补换一次，并补了两条测试。
 - 各页面任务注意：页面组件挂在外壳的内容区里，不受 2.4 那条限制；但凡是直接当路由页面用的组件（`src/views/agentteams/**` 目前都只渲染 `<AtPage>`，已满足），根必须是单个元素，不能是 `TooltipProvider`、Teleport、多根或「注释 + 根」。
 - 模拟服务对 `GET /api/dashboard/theme/` 返回 404（联调时每次整页加载出现一次，控制台有一条 404；页面不受影响）。归模拟服务的归属方处理。
 
 ## 6. 联调冒烟（可选项，实际做了的部分）
 
-环境：模拟服务 `AT_MOCK_PORT=18811`，前端 `VITE_AT_MOCK_TARGET=http://127.0.0.1:18811 pnpm -C apps/web-antdv-next dev:at --port 6111`（独立模式），无头 Chromium 脚本操作。只验证了独立模式；宿主模式（后端菜单、`entryGate: false`）没有做端到端验证。做完后两个进程都已停掉。
+环境：模拟服务 `AT_MOCK_PORT=18811`，前端 `VITE_AT_MOCK_TARGET=http://127.0.0.1:18811 pnpm -C apps/web-antdv-next dev:at --port 6111`（独立模式），无头 Chromium 脚本操作。这一轮只验证了独立模式（宿主模式见 6.1）。做完后两个进程都已停掉。
 
 实际看到的结果：
 
@@ -215,8 +217,29 @@
 
 冒烟里发现并修掉的问题：切页后内容区一直空白（外壳根是 Fragment，见 2.4），修后复测通过，并补了回归测试。
 
+### 6.1 宿主模式联调（后补）
+
+环境：模拟服务 + 一个宿主后端桩（监听 48080，只实现 yudao 的登录、`get-permission-info`、退出和几个列表接口；菜单用 `buildHostMenus()` 的输出加一组宿主自己的「系统管理 / 用户管理」）+ `vite --mode development`（宿主模式，模块登录门缺省开着）。后端菜单和静态菜单（`VITE_AT_STATIC_MENU=true`）各跑一遍，无头 Chromium 脚本操作。桩不是真实的 yudao 后端；`entryGate: false`（宿主管登录）这条路径仍然没有端到端验证。
+
+| 步骤 | 结果 |
+| --- | --- |
+| 宿主登录 | 落在宿主首页；侧栏是宿主自己的菜单 + AgentTeams 六组，无徽标 |
+| 侧栏点 工作台 → 任务看板 | 页面渲染在宿主布局的内容区（宿主顶栏、标签栏都在），先盖一层模块自己的登录页 |
+| 模块登录（admin） | 整页刷新后页面出来；侧栏徽标：助手 1、我的团队 1、工作台 5、待你处理 5、团队与Agent 16、Managers 2，与独立模式同一时刻的数字一致 |
+| 整页打开规范路径 `/agentteams/workbench/tasks` | 后端菜单方式：地址换成 `/agentteams/menu/workbench/tasks`，侧栏高亮、标签页不重复（修复前不会换，见下）；静态菜单方式：停在规范路径（本来就是菜单路径） |
+| 点「助手」、整页打开「团队与Agent」「模型」 | 页面正常，徽标在整页加载后 2–4 秒内出现 |
+| 侧栏点宿主的 系统管理 → 用户管理 | 1.5 秒时徽标还在，8.5 秒时全部清掉 |
+| 再点「我的团队」 | 徽标恢复 |
+| 控制台 | 没有页面错误；只有基线的 `404 /api/dashboard/theme/` |
+
+联调里发现并修掉的问题：
+
+- 整页加载规范路径时不会换到菜单路由（宿主首次导航先于路由桥安装结束）。改为导航结束后补换，补了两条测试。
+- 整页打开宿主自己的页面时，「成员与团队」上留着一个红点且不会消失（通知存在本地，运行时没在跑也被计入）。改为运行时没在跑时邀请数和通知红点都不计，更新了相应测试。
+- 聊天气泡的一条开发期告警（`MessageBubble-turn-state-note.vue` 的 `state` 应为可选 prop）。
+
 限制：
 
 - 冒烟期间其他任务在改文件，开发服务器频繁整页重载（来源是 `/@vite/client` 的 full-reload，已用 CDP 的导航发起方确认，不是本模块代码触发的）；脚本对每一步都等页面稳定后再操作和取结果。
-- 没有覆盖：后端配置页 / 首次启动向导 / 无状态登录页 /「后端不可达」的真实流程（只有单元测试）、401 弹回、窄屏底部快捷栏、命令面板与通知气泡的点击、keep-alive 标签页、宿主模式。
+- 没有覆盖：后端配置页 / 首次启动向导 / 无状态登录页 /「后端不可达」的真实流程（只有单元测试）、401 弹回、窄屏底部快捷栏、命令面板与通知气泡的点击、keep-alive 标签页、宿主接管登录（`entryGate: false`）。
 
