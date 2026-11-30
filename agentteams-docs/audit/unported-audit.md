@@ -271,14 +271,14 @@
 | --- | --- | --- |
 | 1 | 已做 | 宿主布局 `src/layouts/basic.vue` 挂了 `shell/host-nav-badges.ts`，有单元测试；浏览器里用宿主后端桩跑过后端菜单和静态菜单两种方式。联调中另修了两处：整页加载规范路径不换到菜单路由、运行时停了以后红点残留。详见 `parity/B2a-shell.md` 6.1、`host-menu.md` 第 6 节 |
 | 2 | 未做 | axe 用例要先加 `axe-core` 依赖，等其他在跑的任务结束后统一装 |
-| 3 | 未做 | 排在补测试的批次里 |
-| 4 | 未做 | 同上 |
-| 5 | 未做 | 同上 |
+| 3 | 已做 | `lib/ux-adapt.test.ts`：原版 22 条全部迁移，源码扫描改为扫 `.vue`，另加 1 条扫描器自检；全部通过 |
+| 4 | 已做 | `lib/theme/contrast.test.ts`：状态色、高对比度主题的对比度断言已迁移并通过。冷灰白 / 深石墨的 14 条正文文本对没有迁，这两套主题的基础色现在归宿主的设计变量管；`lib/motion.test.ts` 3 条一并迁移。原版把等宽字体映射到 Geist Mono，转写后用系统等宽字体（Geist 字体本来就不加载，观感无差别） |
+| 5 | 已做 | `sections/resource-deletion-lock.test.ts`：删除中的 Worker 卡片「详情仍可点、更多操作禁用」、团队卡片「只保留团队详情可用」两条原样迁移并通过。只在单元测试环境里验了按钮状态，没有在浏览器里对着删除中的卡片点过 |
 | 6 | 已做 | 转写为无布局路由 `/agentteams/tracing-demo`，`VITE_AT_TRACING_DEMO=true` 时才注册；有测试，浏览器已验 |
 | 7 | 记为偏差 | 不接首帧脚本：模块的样式表进页面才加载，提前打标记没有收益；首帧由 `ensureThemeInstalled()` 同步应用主题。`parity/B2b-settings-theme.md` 偏差 8 已有记录（没有单独起页面看首帧） |
 | 8 | 已做 | 独立模式下标题、描述、图标沿用原版（`vite.config.ts` 的 `agentteams-standalone-html` 插件）；宿主模式用宿主自己的 |
-| 9 | 未做 | 排在补测试的批次里 |
+| 9 | 已做 | `core/session.test.ts` 34 条：凭据优先级 4 条原样迁移，其余按会话适配器改写。其中 1 条标为预期失败，对应已记录的偏差：数据面 401 弹回后留在当前地址，原版回到 `/`（`parity/B2a-shell.md` 第 1 节） |
 | 10 | 已写进文档 | `README.md` 第 4 节、`host-integration.md` 第 6 节 |
 | 11 | 已写进文档 | `host-integration.md` 第 6 节「回放页免登录」 |
 | 12 | 已做 | 三处过时描述已更正 |
-| 13 | 未做 | 优先级最低 |
+| 13 | 已做 | `hooks/use-nacos-events.test.ts` 4 条迁移并通过 |
