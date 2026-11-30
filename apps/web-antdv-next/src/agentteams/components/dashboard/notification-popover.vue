@@ -12,9 +12,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { getHash, setHash } from '@/core/router-bridge';
-import { roomHash } from '@/lib/nav-hash';
-import { hasNotificationTarget } from '@/lib/notification-nav';
+import {
+  hasNotificationTarget,
+  openNotificationTarget,
+} from '@/lib/notification-nav';
 import { useNotificationStore } from '@/lib/notification-store';
 import {
   AlertTriangle,
@@ -58,29 +59,9 @@ function clearAll() {
   useNotificationStore.getState().clearAll();
 }
 
-/**
- * 通知点击的跳转（原版 `lib/notification-nav.ts` 的 `openNotificationTarget`）：
- * 房间类通知优先用 `roomId` 拼分层深链，其余走生产者写入的 `actionUrl`。
- * 转写后 hash 是路由桥的虚拟 hash，这里用 `getHash()` / `setHash()` 读写。
- *
- * 返回 false 表示这条通知没有可跳转的上下文（只标记已读）；目标与当前一致时
- * 视为「已经在上下文里」，返回 true。
- */
-function openTarget(notification: Notification): boolean {
-  let target: null | string = null;
-  if (notification.roomId) {
-    target = roomHash(notification.roomId);
-  } else if (notification.actionUrl?.startsWith('#')) {
-    target = notification.actionUrl;
-  }
-  if (!target) return false;
-  if (getHash() !== target) setHash(target);
-  return true;
-}
-
 function handleClick(notification: Notification) {
   useNotificationStore.getState().markAsRead(notification.id);
-  if (openTarget(notification)) open.value = false;
+  if (openNotificationTarget(notification)) open.value = false;
 }
 
 function badgeVariant(type: Notification['type']) {

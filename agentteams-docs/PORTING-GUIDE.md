@@ -70,6 +70,7 @@ Shell 工作目录会漂移，**所有命令一律用绝对路径**。不要 `gi
 - 行为保真优先：权限门控、禁用条件、轮询间隔、乐观更新与回滚、错误提示文案、确认弹窗流程都按原版逐条移植；原版的"问题行为"（例如未门控按钮点了报 403 提示）也保持，写进对照清单备注，不要自行"修复"。
 - 不加原版没有的功能、抽象或注释。注释只保留原版里解释"为什么"的那部分。
 - 事件处理里需要 React 合成事件类型的地方改用 DOM 事件类型（`KeyboardEvent`、`MouseEvent`、`Event`）。
+- 地址栏 hash：原版读写 `window.location.hash`、监听 `hashchange`、调用 `nav-hash` 的 `currentHashParams()` 的地方，一律改用 `@/core/router-bridge` 的 `getHash()` / `setHash()` / `onHashChange()` / `useHash()` / `currentHashParams()`（虚拟 hash，取值与原版 hash 字面量一致）。`@/lib/nav-hash` 里的 `currentHashParams` 读的是真实 hash，页面里不要用。
 
 ## 4. `@/core/zstore`（zustand 兼容层）
 

@@ -192,7 +192,7 @@
 
 ## 5. 需要其他任务或主控配合
 
-- `lib/notification-nav.ts` 的 `openNotificationTarget` 直接读写 `window.location.hash`，路由化之后不会带动导航。通知气泡里已绕开（1.3），其他调用方如果有也会受影响，需要 lib 的归属方改成 `getHash()` / `setHash()`。
+- （已处理）`lib/notification-nav.ts` 的 `openNotificationTarget` 已改用路由桥的 `getHash()` / `setHash()`，通知气泡直接调用它，不再自带一份。
 - `components/replay/replay-page.vue` 还没有转写；`at-page.vue` 对回放页的处理（过门、不套外壳）已就位，页面内容取决于 `shell/section-registry.ts` 对 `replay` 的解析结果。
 - 宿主模式下要让菜单徽标在本模块页面之外也更新，宿主布局需要自己 `acquireRuntime()` 并调 `applyNavBadges()`，见 `host-menu.md` 第 6 节。本任务只在独立模式的布局里接了徽标，宿主模式的接入没有实现也没有验证。
 - 各页面任务注意：页面组件挂在外壳的内容区里，不受 2.4 那条限制；但凡是直接当路由页面用的组件（`src/views/agentteams/**` 目前都只渲染 `<AtPage>`，已满足），根必须是单个元素，不能是 `TooltipProvider`、Teleport、多根或「注释 + 根」。

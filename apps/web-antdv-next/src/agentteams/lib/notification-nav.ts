@@ -1,17 +1,17 @@
 import type { Notification } from '@/lib/notification-store';
 
+import { getHash, setHash } from '@/core/router-bridge';
 import { roomHash } from '@/lib/nav-hash';
 
 /**
  * 通知点击的唯一跳转入口：把通知指向的上下文写进 URL。
  *
  * 房间类通知（干预/审批超时）优先用 `roomId` 拼分层深链，其余走生产者写入的
- * `actionUrl`。这里不做任何 hash 解析——`use-active-section` 的 hashchange
- * 监听器已经负责 resolveHash + 深链落库（pendingChatRoomId）+ section 切换，
- * 再写一套只会让两条导航路径各自漂移。
+ * `actionUrl`。这里不做任何 hash 解析——hash 是路由桥的虚拟 hash，`setHash()`
+ * 负责解析、深链落库（pendingChatRoomId）与导航。
  *
- * 返回 false 表示这条通知没有可跳转的上下文（调用方只标记已读）；目标 hash
- * 与当前一致时浏览器不会派发 hashchange，此时视为「已经在上下文里」，返回 true。
+ * 返回 false 表示这条通知没有可跳转的上下文（调用方只标记已读）；目标与当前
+ * 一致时视为「已经在上下文里」，返回 true。
  */
 export function openNotificationTarget(notification: Notification): boolean {
   const target = notification.roomId
@@ -21,9 +21,7 @@ export function openNotificationTarget(notification: Notification): boolean {
       ? notification.actionUrl
       : null;
   if (!target) return false;
-  if (window.location.hash !== target) {
-    window.location.hash = target;
-  }
+  if (getHash() !== target) setHash(target);
   return true;
 }
 
