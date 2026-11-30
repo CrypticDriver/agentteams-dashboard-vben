@@ -84,7 +84,8 @@ pnpm check:type                            # 全仓库类型检查（提交钩�
 | [host-integration.md](./host-integration.md) | 宿主接入：请求、登录态、权限三处封装，环境变量，后端要配合的点 |
 | [host-menu.md](./host-menu.md) | 宿主后端菜单怎么入库、菜单徽标怎么接 |
 | [PLAN.md](./PLAN.md) | 路由清单（每个页面的规范路径和深链参数） |
-| [parity/](./parity/) | 逐页功能对照清单（每批一份，含已知偏差和未验证项） |
+| [parity/README.md](./parity/README.md) | 逐页功能对照清单总表：菜单 → 页面 → 路由 → 源端与转写入口 → 弹窗与交互 → 验证状态 |
+| [parity/](./parity/) | 分批的逐功能点对照（每批一份，含已知偏差和未验证项） |
 | [acceptance/cases.md](./acceptance/cases.md) | 可重复执行的验收用例 |
 | [audit/unported-audit.md](./audit/unported-audit.md) | 源端文件逐个核对：哪些已转写、哪些没有以及原因 |
 | [PORTING-GUIDE.md](./PORTING-GUIDE.md) | 转写约定（继续开发时看） |
