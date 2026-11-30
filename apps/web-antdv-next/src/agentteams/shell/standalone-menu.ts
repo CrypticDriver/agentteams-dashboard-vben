@@ -36,3 +36,15 @@ export function filterStandaloneMenus(
   }
   return result;
 }
+
+/**
+ * 这次点击是不是落在指向 `href` 的 Vben 菜单项上。Vben 的菜单项渲染成
+ * `<a role="menuitem" :href>` 并在自己的点击处理里 `stopPropagation`，布局没有
+ * 「菜单被点」的事件，所以调用方在捕获阶段监听 document、用这个函数认菜单项。
+ */
+export function isMenuItemClick(event: Event, href: string): boolean {
+  const target = event.target;
+  if (!(target instanceof Element)) return false;
+  const item = target.closest('a[role="menuitem"]');
+  return item !== null && item.getAttribute('href') === href;
+}

@@ -117,6 +117,17 @@ export default defineConfig(async (config) => {
                   target: atApiTarget,
                   ws: true,
                 },
+                // 服务端安装的插件（`/plugins/<id>/plugin.json` 与入口 JS）和 mock 控制面
+                // 也走同源：会话 cookie 是 SameSite=Lax，插件入口用 import() 加载，
+                // 跨源会丢 cookie / 触发 CORS。页面路由都在 `/agentteams/*` 下，不冲突。
+                '/plugins/': {
+                  changeOrigin: true,
+                  target: atApiTarget,
+                },
+                '/__mock': {
+                  changeOrigin: true,
+                  target: atApiTarget,
+                },
               }
             : {}),
         },

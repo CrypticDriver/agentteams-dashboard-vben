@@ -1,0 +1,56 @@
+/*
+ * 原版 `workspace.module.css`。宿主的基础 token（--border / --muted）是 HSL
+ * 三元组，取值处包一层 hsl()；其余逐条照搬。
+ */
+.workspace {
+  isolation: isolate;
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global([data-slot='card']) {
+  border-color: hsl(var(--border));
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: none;
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global([data-slot='tabs-list']) {
+  background: color-mix(in srgb, hsl(var(--muted)) 65%, transparent);
+  border-radius: calc(var(--radius) - 4px);
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global([data-slot='tabs-trigger']) {
+  border-radius: calc(var(--radius) - 6px);
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global(table th) {
+  font-weight: 500;
+  background: color-mix(in srgb, hsl(var(--muted)) 35%, transparent);
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global(table td),
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global(table th) {
+  padding-block: 12px;
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global([data-slot='input']),
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global([data-slot='select-trigger']) {
+  border-radius: calc(var(--radius) - 4px);
+  box-shadow: none;
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global([data-slot='button']) {
+  box-shadow: none;
+}
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.workspace :global(svg.lucide) {
+  stroke-width: 1.65;
+}

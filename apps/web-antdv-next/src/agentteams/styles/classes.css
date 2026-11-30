@@ -307,6 +307,20 @@
   background-attachment: fixed;
 }
 
+/*
+ * 原版把背景效果的类加在 <body> 上，整个视口都是这层背景。<body> 归宿主，这里
+ * 类照旧加在 <body> 上当标记（`@/lib/theme/apply`），背景画在模块的页面根上，
+ * 宿主的布局和其它页面不受影响。
+ */
+body.bg-gradient .at-root.at-page {
+  background: linear-gradient(
+    var(--gradient-dir, to-br),
+    var(--bg-gradient-start, oklch(14.5% 0 0deg)) 0%,
+    var(--bg-gradient-mid, oklch(30% 0 0deg)) 50%,
+    var(--bg-gradient-end, oklch(14.5% 0 0deg)) 100%
+  );
+}
+
 /* When a custom background effect is active, make the solid bg-background
  * wrappers transparent so the gradient / mesh / noise / particles actually
  * show through to the user. */
@@ -339,6 +353,61 @@ html[data-bg-type='particles'] .at-root .bg-background {
     ),
     hsl(var(--background));
   background-attachment: fixed;
+}
+
+body.bg-mesh .at-root.at-page {
+  background:
+    radial-gradient(
+      ellipse at 20% 20%,
+      var(--bg-mesh-color-1, oklch(30% 0.1 250deg)) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 80% 80%,
+      var(--bg-mesh-color-2, oklch(40% 0.1 180deg)) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 50% 50%,
+      var(--bg-mesh-color-3, oklch(20% 0.05 300deg)) 0%,
+      transparent 60%
+    ),
+    hsl(var(--background));
+}
+
+/* 噪点 / 粒子是盖在页面根上的一层（原版是盖住整个视口的 fixed 层）；页面根要成为
+   它的定位容器，内容抬到这层之上。 */
+body.bg-noise .at-root.at-page,
+body.bg-particles .at-root.at-page {
+  position: relative;
+  isolation: isolate;
+}
+
+body.bg-noise .at-root.at-page::before,
+body.bg-particles .at-root.at-page::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: '';
+}
+
+body.bg-noise .at-root.at-page::before {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 128px 128px;
+  opacity: var(--bg-noise-opacity, 0.03);
+}
+
+body.bg-particles .at-root.at-page::before {
+  background-image: radial-gradient(
+    circle,
+    hsl(var(--primary)) 1px,
+    transparent 1px
+  );
+  background-position: center;
+  background-size: calc(40px - var(--bg-particle-density, 30) * 0.3px)
+    calc(40px - var(--bg-particle-density, 30) * 0.3px);
+  opacity: 0.15;
 }
 
 /* Noise texture overlay */
@@ -440,7 +509,9 @@ html[data-surface-transparency]:not([data-surface-transparency='1'])
   .at-root.bg-noise::before,
   .at-root .bg-noise::before,
   .at-root.bg-particles::before,
-  .at-root .bg-particles::before {
+  .at-root .bg-particles::before,
+  body.bg-noise .at-root.at-page::before,
+  body.bg-particles .at-root.at-page::before {
     display: none;
   }
 

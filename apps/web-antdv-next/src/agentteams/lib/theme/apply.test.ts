@@ -2,12 +2,28 @@ import type { ThemeDefinition } from './types';
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { applyTheme, clearTheme, getAppliedVariables } from './apply';
+import {
+  applyTheme,
+  clearTheme,
+  getAppliedVariables,
+  getScopedDeclarations,
+  THEME_SCOPE_SELECTOR,
+  THEME_SCOPE_STYLE_ID,
+} from './apply';
 import { BUILTIN_THEMES } from './themes';
 
+/**
+ * 原版断言的是 `<html>` 上的 `dark` 类 / `data-theme` / `color-scheme` / 内联变量。
+ * 嵌进宿主后这些归宿主管（见 `./apply` 文件头），断言相应改成：
+ * 宿主的东西一律不碰；标记写在 `<html>` 上；变量写进 `.at-root` 作用域规则。
+ */
 describe('applyTheme', () => {
   beforeEach(() => {
     clearTheme();
+    const root = document.documentElement;
+    root.className = '';
+    root.removeAttribute('style');
+    delete root.dataset.theme;
   });
 
   it('applies a light built-in theme without inline variables', () => {
@@ -15,29 +31,48 @@ describe('applyTheme', () => {
     applyTheme(light);
     const root = document.documentElement;
     expect(root.classList.contains('dark')).toBe(false);
-    expect(root.dataset.theme).toBe('light');
-    expect(root.style.colorScheme).toBe('light');
+    expect(root.dataset.atTheme).toBe('light');
     expect(getAppliedVariables()).toHaveLength(0);
+    expect(getScopedDeclarations()).toEqual({});
   });
 
-  it('applies the dark theme with the .dark class and color-scheme', () => {
+  it('never touches the host-owned dark class, data-theme or color-scheme', () => {
+    const root = document.documentElement;
     const dark = BUILTIN_THEMES.find((t) => t.id === 'dark')!;
+    const light = BUILTIN_THEMES.find((t) => t.id === 'light')!;
+
+    // 宿主处于亮色：应用暗色主题不会替宿主加上 dark。
+    root.dataset.theme = 'default';
     applyTheme(dark);
-    const root = document.documentElement;
+    expect(root.classList.contains('dark')).toBe(false);
+    expect(root.dataset.theme).toBe('default');
+    expect(root.style.colorScheme).toBe('');
+    expect(root.dataset.atTheme).toBe('dark');
+
+    // 宿主处于暗色：应用亮色主题、清除主题都不会把 dark 摘掉。
+    root.classList.add('dark');
+    applyTheme(light);
     expect(root.classList.contains('dark')).toBe(true);
-    expect(root.dataset.theme).toBe('dark');
-    expect(root.style.colorScheme).toBe('dark');
+    clearTheme();
+    expect(root.classList.contains('dark')).toBe(true);
+    expect(root.dataset.theme).toBe('default');
   });
 
-  it('marks high-contrast with both dark and high-contrast classes', () => {
+  it('marks high-contrast and warm with their own classes', () => {
     const hc = BUILTIN_THEMES.find((t) => t.id === 'high-contrast')!;
-    applyTheme(hc);
+    const warm = BUILTIN_THEMES.find((t) => t.id === 'warm')!;
     const root = document.documentElement;
-    expect(root.classList.contains('dark')).toBe(true);
+    applyTheme(hc);
     expect(root.classList.contains('high-contrast')).toBe(true);
+    expect(root.classList.contains('warm')).toBe(false);
+    expect(root.dataset.atTheme).toBe('high-contrast');
+    applyTheme(warm);
+    expect(root.classList.contains('high-contrast')).toBe(false);
+    expect(root.classList.contains('warm')).toBe(true);
+    expect(root.dataset.atTheme).toBe('warm');
   });
 
-  it('writes custom variables inline and cleans them when switching away', () => {
+  it('writes custom variables into the .at-root scope and cleans them when switching away', () => {
     const custom: ThemeDefinition = {
       id: 'brand',
       name: 'Brand',
@@ -49,23 +84,100 @@ describe('applyTheme', () => {
     };
     applyTheme(custom);
     const root = document.documentElement;
-    expect(root.style.getPropertyValue('--primary')).toBe('#1677ff');
-    expect(root.style.getPropertyValue('--background')).toBe('#fefefe');
-    expect(root.style.getPropertyValue('--radius')).toBe('0.5rem');
-    expect(root.style.fontSize).toBe('15px');
-    expect(root.style.getPropertyValue('--spacing')).toBe('0.25rem');
+
+    // 宿主的基础 token 是 HSL 三元组：写进作用域前换算。
+    const scoped = getScopedDeclarations();
+    expect(scoped['--primary']).toBe('215.02 100% 54.31%');
+    expect(scoped['--background']).toBe('0 0% 99.61%');
+    expect(scoped['--radius']).toBe('0.5rem');
+    expect(scoped['--at-font-scale']).toBe('0.9375');
+    expect(scoped['--spacing']).toBe('calc(0.25rem * 0.9375)');
+    expect(root.dataset.atFontScale).toBe('0.9375');
     expect(getAppliedVariables()).toEqual(
       expect.arrayContaining(['--primary', '--background']),
     );
 
-    // Switching to a built-in theme must remove every inline override.
-    const light = BUILTIN_THEMES.find((t) => t.id === 'light')!;
-    applyTheme(light);
+    // 受管规则只有一条，选择器限定在 .at-root。
+    const style = document.querySelector<HTMLStyleElement>(
+      `style#${THEME_SCOPE_STYLE_ID}`,
+    );
+    const rules = [...(style?.sheet?.cssRules ?? [])] as CSSStyleRule[];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.selectorText).toBe(THEME_SCOPE_SELECTOR);
+
+    // <html> 上宿主自己的变量、根字号不被改写。
     expect(root.style.getPropertyValue('--primary')).toBe('');
     expect(root.style.getPropertyValue('--background')).toBe('');
     expect(root.style.getPropertyValue('--radius')).toBe('');
+    expect(root.style.getPropertyValue('--spacing')).toBe('');
     expect(root.style.fontSize).toBe('');
+
+    // Switching to a built-in theme must remove every override.
+    const light = BUILTIN_THEMES.find((t) => t.id === 'light')!;
+    applyTheme(light);
+    expect(getScopedDeclarations()).toEqual({});
+    expect(Object.hasOwn(root.dataset, 'atFontScale')).toBe(false);
     expect(getAppliedVariables()).toHaveLength(0);
+  });
+
+  it('keeps the spacing as-is when no font size is set', () => {
+    applyTheme({ id: 'roomy', name: 'Roomy', base: 'light', spacing: 0.3 });
+    expect(getScopedDeclarations()['--spacing']).toBe('0.3rem');
+    expect(Object.hasOwn(document.documentElement.dataset, 'atFontScale')).toBe(
+      false,
+    );
+  });
+
+  it('leaves host variables on <html> alone', () => {
+    const root = document.documentElement;
+    // 宿主偏好设置把主色、圆角内联在 <html> 上。
+    root.style.setProperty('--primary', '212 100% 45%');
+    root.style.setProperty('--radius', '0.5rem');
+    applyTheme({
+      id: 'brand',
+      name: 'Brand',
+      base: 'light',
+      variables: { '--primary': '#ff0000' },
+      radius: 1,
+    });
+    expect(root.style.getPropertyValue('--primary')).toBe('212 100% 45%');
+    expect(root.style.getPropertyValue('--radius')).toBe('0.5rem');
+    clearTheme();
+    expect(root.style.getPropertyValue('--primary')).toBe('212 100% 45%');
+    expect(root.style.getPropertyValue('--radius')).toBe('0.5rem');
+  });
+
+  it('mirrors module-only variables inline on <html> and cleans them up', () => {
+    const custom: ThemeDefinition = {
+      id: 'brand',
+      name: 'Brand',
+      base: 'light',
+      variables: {
+        '--chart-1': '#ff0000',
+        '--status-done': 'oklch(46% 0.14 152)',
+        '--sidebar': '#f5f4ef',
+        '--sidebar-accent': '#eae8de',
+      },
+    };
+    applyTheme(custom);
+    const root = document.documentElement;
+    const scoped = getScopedDeclarations();
+    // 模块自有变量是完整颜色：原样写，并内联一份在 <html> 上。
+    expect(scoped['--chart-1']).toBe('#ff0000');
+    expect(root.style.getPropertyValue('--chart-1')).toBe('#ff0000');
+    expect(root.style.getPropertyValue('--status-done')).toBe(
+      'oklch(46% 0.14 152)',
+    );
+    expect(scoped['--sidebar-accent']).toBe('#eae8de');
+    expect(root.style.getPropertyValue('--sidebar-accent')).toBe('#eae8de');
+    // --sidebar 是宿主的 HSL token：只进作用域，换成三元组。
+    expect(scoped['--sidebar']).toBe('50 23.08% 94.9%');
+    expect(root.style.getPropertyValue('--sidebar')).toBe('');
+
+    applyTheme(BUILTIN_THEMES.find((t) => t.id === 'light')!);
+    expect(root.style.getPropertyValue('--chart-1')).toBe('');
+    expect(root.style.getPropertyValue('--status-done')).toBe('');
+    expect(root.style.getPropertyValue('--sidebar-accent')).toBe('');
   });
 
   it('ignores malformed variable entries', () => {
@@ -76,22 +188,45 @@ describe('applyTheme', () => {
       variables: { primary: '#fff', '--ok': '#000' },
     } as unknown as ThemeDefinition;
     applyTheme(custom);
-    const root = document.documentElement;
-    expect(root.style.getPropertyValue('--ok')).toBe('#000');
-    expect(root.style.getPropertyValue('primary')).toBe('');
+    const scoped = getScopedDeclarations();
+    expect(scoped['--ok']).toBe('#000');
+    expect(Object.hasOwn(scoped, 'primary')).toBe(false);
+  });
+
+  it('cannot be escaped by a crafted variable value', () => {
+    applyTheme({
+      id: 'evil',
+      name: 'Evil',
+      base: 'light',
+      variables: { '--at-x': 'red } body { display: none' },
+    });
+    const style = document.querySelector<HTMLStyleElement>(
+      `style#${THEME_SCOPE_STYLE_ID}`,
+    );
+    expect(style?.sheet?.cssRules).toHaveLength(1);
   });
 
   it('clearTheme removes every hook', () => {
-    const dark = BUILTIN_THEMES.find((t) => t.id === 'dark')!;
-    applyTheme(dark);
+    const hc = BUILTIN_THEMES.find((t) => t.id === 'high-contrast')!;
+    applyTheme(hc);
+    applyTheme({
+      id: 'brand',
+      name: 'Brand',
+      base: 'light',
+      variables: { '--primary': '#1677ff' },
+      backgroundType: 'gradient',
+    });
     clearTheme();
     const root = document.documentElement;
-    expect(root.classList.contains('dark')).toBe(false);
-    expect(Object.hasOwn(root.dataset, 'theme')).toBe(false);
-    expect(root.style.colorScheme).toBe('');
+    expect(root.classList.contains('high-contrast')).toBe(false);
+    expect(root.classList.contains('warm')).toBe(false);
+    expect(Object.hasOwn(root.dataset, 'atTheme')).toBe(false);
+    expect(Object.hasOwn(root.dataset, 'bgType')).toBe(false);
+    expect(document.querySelector(`style#${THEME_SCOPE_STYLE_ID}`)).toBeNull();
+    expect(document.body.classList.contains('bg-gradient')).toBe(false);
   });
 
-  it('applies fontFamily as an inline style and clears it', () => {
+  it('applies fontFamily inside the scope and clears it', () => {
     const custom: ThemeDefinition = {
       id: 'brand',
       name: 'Brand',
@@ -100,14 +235,54 @@ describe('applyTheme', () => {
     };
     applyTheme(custom);
     const root = document.documentElement;
-    expect(root.style.getPropertyValue('font-family')).toBe(
-      'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    );
+    const stack =
+      'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    expect(getScopedDeclarations()['font-family']).toBe(stack);
+    // 宿主的 font-sans 工具类取 --font-family。
+    expect(getScopedDeclarations()['--font-family']).toBe(stack);
+    expect(root.style.getPropertyValue('font-family')).toBe('');
 
     // Switching to a built-in theme must remove the font override.
     const light = BUILTIN_THEMES.find((t) => t.id === 'light')!;
     applyTheme(light);
-    expect(root.style.getPropertyValue('font-family')).toBe('');
+    expect(getScopedDeclarations()).toEqual({});
+  });
+
+  it('marks the background effect on <html> / <body> and sets its variables', () => {
+    const root = document.documentElement;
+    const body = document.body;
+    applyTheme({
+      id: 'grad',
+      name: 'Grad',
+      base: 'dark',
+      backgroundType: 'gradient',
+      gradientDirection: 'to-r',
+      gradientColors: ['#111111', '#222222'],
+      animationSpeed: 'slow',
+    });
+    expect(root.dataset.bgType).toBe('gradient');
+    expect(body.classList.contains('bg-gradient')).toBe(true);
+    expect(root.style.getPropertyValue('--gradient-dir')).toBe('to-r');
+    expect(root.style.getPropertyValue('--bg-gradient-start')).toBe('#111111');
+    expect(root.style.getPropertyValue('--bg-gradient-mid')).toBe('#222222');
+    expect(root.style.getPropertyValue('--bg-gradient-end')).toBe('#222222');
+    expect(root.dataset.animationSpeed).toBe('slow');
+    expect(body.classList.contains('animate-slow')).toBe(true);
+
+    applyTheme({
+      id: 'noise',
+      name: 'Noise',
+      base: 'dark',
+      backgroundType: 'noise',
+      noiseOpacity: 0.08,
+    });
+    expect(root.dataset.bgType).toBe('noise');
+    expect(body.classList.contains('bg-gradient')).toBe(false);
+    expect(body.classList.contains('bg-noise')).toBe(true);
+    expect(root.style.getPropertyValue('--bg-noise-opacity')).toBe('0.08');
+    expect(root.style.getPropertyValue('--gradient-dir')).toBe('');
+    expect(root.dataset.animationSpeed).toBe('normal');
+    expect(body.classList.contains('animate-slow')).toBe(false);
   });
 
   it('writes the --surface-transparency variable and cleans it up', () => {

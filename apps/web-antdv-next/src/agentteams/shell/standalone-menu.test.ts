@@ -1,9 +1,13 @@
 import type { MenuRecordRaw } from '@vben/types';
 
 import { atMenus, pagesOfMenu } from '@/routes';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { filterStandaloneMenus, rememberFullMenus } from './standalone-menu';
+import {
+  filterStandaloneMenus,
+  isMenuItemClick,
+  rememberFullMenus,
+} from './standalone-menu';
 
 /**
  * 与路由守卫在独立模式生成的菜单同形：直达项是没有子项的叶子（`children: []`），
@@ -186,5 +190,72 @@ describe('rememberFullMenus', () => {
     const first = fullMenus();
     expect(rememberFullMenus(first)).toBe(first);
     expect(rememberFullMenus([])).toBe(first);
+  });
+});
+
+describe('isMenuItemClick（认出点在哪个 Vben 菜单项上）', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  /** 与 Vben `menu-item.vue` 同形：`<a role="menuitem" href>` 里套图标与标题。 */
+  function menuItem(href: string): { icon: Element; item: HTMLElement } {
+    const item = document.createElement('a');
+    item.setAttribute('role', 'menuitem');
+    item.setAttribute('href', href);
+    const content = document.createElement('div');
+    const icon = document.createElement('span');
+    content.append(icon);
+    item.append(content);
+    document.body.append(item);
+    return { icon, item };
+  }
+
+  function clickOn(el: Element): Event {
+    let seen: Event | null = null;
+    const listener = (event: Event) => {
+      // 测试环境里不真的跟随链接。
+      event.preventDefault();
+      seen = event;
+    };
+    document.addEventListener('click', listener, true);
+    el.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true }),
+    );
+    document.removeEventListener('click', listener, true);
+    if (!seen) throw new Error('没有收到点击事件');
+    return seen;
+  }
+
+  it('点在菜单项本身或它里面的元素上都算', () => {
+    const { icon, item } = menuItem('/agentteams/workbench/space');
+    expect(isMenuItemClick(clickOn(item), '/agentteams/workbench/space')).toBe(
+      true,
+    );
+    expect(isMenuItemClick(clickOn(icon), '/agentteams/workbench/space')).toBe(
+      true,
+    );
+  });
+
+  it('别的菜单项、不是菜单项的链接、菜单之外的点击都不算', () => {
+    const { item } = menuItem('/agentteams/workbench/tasks');
+    expect(isMenuItemClick(clickOn(item), '/agentteams/workbench/space')).toBe(
+      false,
+    );
+
+    const link = document.createElement('a');
+    link.setAttribute('href', '/agentteams/workbench/space');
+    document.body.append(link);
+    expect(isMenuItemClick(clickOn(link), '/agentteams/workbench/space')).toBe(
+      false,
+    );
+
+    expect(
+      isMenuItemClick(clickOn(document.body), '/agentteams/workbench/space'),
+    ).toBe(false);
+  });
+
+  it('事件目标不是元素时不算', () => {
+    expect(isMenuItemClick(new Event('click'), '/x')).toBe(false);
   });
 });

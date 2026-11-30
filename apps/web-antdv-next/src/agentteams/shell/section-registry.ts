@@ -29,7 +29,7 @@ const loaders: Record<string, SectionLoader> = import.meta.glob<SectionModule>([
 const SECTIONS_DIR = '../components/dashboard/sections';
 
 /** section id → 入口文件（相对本目录）。 */
-const SECTION_FILES: Record<string, string> = {
+export const SECTION_FILES: Record<string, string> = {
   artifacts: `${SECTIONS_DIR}/artifacts-section.vue`,
   audit: `${SECTIONS_DIR}/audit-section.vue`,
   chat: `${SECTIONS_DIR}/chat/ChatSection.vue`,

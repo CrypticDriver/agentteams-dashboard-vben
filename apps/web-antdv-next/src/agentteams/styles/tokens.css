@@ -10,8 +10,10 @@
  * - 宿主的基础 token（--background / --card / --primary / --border …）是 HSL 三元组，
  *   要写 `hsl(var(--card))`。
  *
- * 原版 `.warm` 调色板和 `.high-contrast` 里对基础 token 的覆盖没有搬：基础调色板
- * 归宿主主题管。
+ * 基础 token 的覆盖（原版 `.warm` 调色板、`.high-contrast` 的基础色、自定义主题的
+ * 变量）不写在根上，而是限定在 `.at-root` 里（见文件后半）：`<html>` 上的基础调色板
+ * 归宿主主题管，宿主其它页面不能被本模块的主题改到。标记类（`warm` /
+ * `high-contrast`）和 `data-at-*` 属性由 `@/lib/theme/apply` 写在 `<html>` 上。
  */
 :root {
   --chart-1: oklch(64.6% 0.222 41.116deg);
@@ -42,6 +44,12 @@
 
   /* 毛玻璃卡片底：--card 的部分透明，跟着主题走，所以只定一次。 */
   --card-glass: color-mix(in oklab, hsl(var(--card)) 72%, transparent);
+
+  /* 原版由 next/font 注入 Geist 字体变量；宿主不加载 Geist，默认字体就是宿主的
+     字体栈，等宽取系统等宽。主题的字体选项（`FONT_FAMILY_STACKS`）引用这两个名字。 */
+  --font-geist-sans: var(--font-family);
+  --font-geist-mono:
+    ui-monospace, sfmono-regular, menlo, monaco, consolas, monospace;
 }
 
 .dark {
@@ -79,4 +87,97 @@
   --status-failed: #ff6b6b;
   --status-info: #7cc4ff;
   --elevation-card: 0 0 0 1px #fff;
+}
+
+/*
+ * ── 限定在模块作用域里的基础 token ──────────────────────────────
+ *
+ * 页面根（`shell/at-page.vue`）和传送到 body 的弹层根都带 `at-root`，下面的规则对
+ * 两边都生效，对宿主其它页面无效。宿主的基础 token 是 HSL 三元组，取值由原版的
+ * 十六进制换算而来（注释里是原值）。
+ *
+ * 自定义 / 企业主题的变量由 `@/lib/theme/apply` 写进 `html:root .at-root { … }`
+ * （优先级更高），不在这个文件里。
+ */
+
+/* 上面 `:root` 里引用基础 token 的派生变量在根上就已经定值了；作用域里基础 token
+   被主题覆盖后要在这里重新派生一次，否则仍是宿主调色板的颜色。 */
+.at-root {
+  --sidebar-foreground: hsl(var(--foreground));
+  --sidebar-primary: hsl(var(--primary));
+  --sidebar-primary-foreground: hsl(var(--primary-foreground));
+  --sidebar-accent: hsl(var(--accent));
+  --sidebar-accent-foreground: hsl(var(--accent-foreground));
+  --sidebar-border: hsl(var(--border));
+  --sidebar-ring: hsl(var(--ring));
+  --card-glass: color-mix(in oklab, hsl(var(--card)) 72%, transparent);
+}
+
+/* Warm-white theme (built-in). 浅色基底上的暖白调色板。 */
+.warm .at-root {
+  --background: 48 100% 99.02%; /* #fffefa */
+  --foreground: 48 5.49% 17.84%; /* #302f2b */
+  --card: 48 100% 99.02%; /* #fffefa */
+  --card-foreground: 48 5.49% 17.84%; /* #302f2b */
+  --popover: 48 100% 99.02%; /* #fffefa */
+  --popover-foreground: 48 5.49% 17.84%; /* #302f2b */
+  --primary: 53.33 6.98% 25.29%; /* #45443c */
+  --primary-foreground: 48 100% 99.02%; /* #fffefa */
+  --secondary: 48 25% 92.16%; /* #f0eee6 */
+  --secondary-foreground: 48 5.49% 17.84%; /* #302f2b */
+  --muted: 48 25% 92.16%; /* #f0eee6 */
+  --muted-foreground: 46.15 6.05% 42.16%; /* #726f65 */
+  --accent: 50 22.22% 89.41%; /* #eae8de */
+  --accent-foreground: 48 5.49% 17.84%; /* #302f2b */
+  --border: 49.09 18.03% 88.04%; /* #e6e4db */
+  --input: 45 15.69% 80%; /* #d4d0c4 */
+  --ring: 46.67 7.38% 52.16%; /* #8e8a7c */
+  --sidebar: 50 23.08% 94.9%; /* #f5f4ef */
+}
+
+/* High-contrast theme (built-in). Stacks on top of the host's dark palette. */
+.high-contrast .at-root {
+  --background: 0 0% 0%; /* #000000 */
+  --foreground: 0 0% 100%; /* #ffffff */
+  --card: 0 0% 3.92%; /* #0a0a0a */
+  --card-foreground: 0 0% 100%; /* #ffffff */
+  --popover: 0 0% 3.92%; /* #0a0a0a */
+  --popover-foreground: 0 0% 100%; /* #ffffff */
+  --primary: 49.96 100% 51.96%; /* #ffd60a */
+  --primary-foreground: 0 0% 0%; /* #000000 */
+  --secondary: 0 0% 12.16%; /* #1f1f1f */
+  --secondary-foreground: 0 0% 100%; /* #ffffff */
+  --muted: 0 0% 12.16%; /* #1f1f1f */
+  --muted-foreground: 0 0% 83.92%; /* #d6d6d6 */
+  --accent: 60 100% 8.24%; /* #2a2a00 */
+  --accent-foreground: 49.96 100% 51.96%; /* #ffd60a */
+  --destructive: 0 100% 70.98%; /* #ff6b6b */
+  --border: 0 0% 100%; /* #ffffff */
+  --input: 0 0% 100%; /* #ffffff */
+  --ring: 49.96 100% 51.96%; /* #ffd60a */
+  --sidebar: 0 0% 0%; /* #000000 */
+}
+
+/*
+ * 主题字号。原版改的是根字号（所有 rem 一起缩放）；根字号归宿主，这里在作用域里
+ * 按比例缩放 Tailwind 的文字档位（行高是无单位比例，跟着走），间距基数
+ * `--spacing` 由 `@/lib/theme/apply` 一并乘上同一比例。`--at-font-scale` =
+ * 主题字号 / 16，写在 `html:root .at-root` 上。
+ */
+html[data-at-font-scale] .at-root {
+  --text-xs: calc(0.75rem * var(--at-font-scale, 1));
+  --text-sm: calc(0.875rem * var(--at-font-scale, 1));
+  --text-base: calc(1rem * var(--at-font-scale, 1));
+  --text-lg: calc(1.125rem * var(--at-font-scale, 1));
+  --text-xl: calc(1.25rem * var(--at-font-scale, 1));
+  --text-2xl: calc(1.5rem * var(--at-font-scale, 1));
+  --text-3xl: calc(1.875rem * var(--at-font-scale, 1));
+  --text-4xl: calc(2.25rem * var(--at-font-scale, 1));
+  --text-5xl: calc(3rem * var(--at-font-scale, 1));
+  --text-6xl: calc(3.75rem * var(--at-font-scale, 1));
+  --text-7xl: calc(4.5rem * var(--at-font-scale, 1));
+  --text-8xl: calc(6rem * var(--at-font-scale, 1));
+  --text-9xl: calc(8rem * var(--at-font-scale, 1));
+
+  font-size: calc(1rem * var(--at-font-scale, 1));
 }

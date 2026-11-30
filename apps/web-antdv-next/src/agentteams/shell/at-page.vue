@@ -1,20 +1,29 @@
 <script setup lang="ts">
 /**
- * 每个 AgentTeams 路由页面的外壳（宿主视图只渲染 `<AtPage section="…" />`）。
+ * 每个 AgentTeams 路由页面的入口（宿主视图只渲染 `<AtPage section="…" />`），
+ * 对应原版 `app/page.tsx`：
  *
- * 对应原版 `agent-teams-dashboard.tsx` 的内容区：按 section 取页面组件，外面套
- * 错误边界与 Suspense。入口鉴权门、横幅、工具栏由后续任务补在这里。
+ * 1. 主题（原版每个分支外面都包着 `<ThemeProvider>`）；
+ * 2. 入口鉴权门（应用级单例，整个应用只探测一次）。没放行时不渲染页面、不启动
+ *    运行时，改为渲染登录页 / 后端配置页 / 首次启动向导 /「后端不可达」卡片
+ *    （`entry-gate-view.vue`，盖住整个视口的覆盖层）；
+ * 3. 放行后占用应用级运行时（卸载时释放），渲染外壳
+ *    `@/components/dashboard/agent-teams-dashboard.vue`。
+ *
+ * 回放页（原版 `app/replay/[id]`，独立路由、没有外壳）过门但不套外壳、不占用
+ * 运行时。
  */
-import { computed, watch } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 
-import { useAccess } from '@/core/access';
-import { effectiveSection, isKnownSection } from '@/core/router-bridge';
-import { useSectionStore } from '@/lib/section-store';
-import { pageBySection } from '@/routes';
+import AgentTeamsDashboard from '@/components/dashboard/agent-teams-dashboard.vue';
+import SectionErrorBoundary from '@/components/dashboard/section-error-boundary.vue';
+import SectionSkeleton from '@/components/dashboard/section-skeleton.vue';
+import { ensureThemeInstalled } from '@/components/theme/theme-provider';
+import { acquireRuntime } from '@/core/runtime';
 
-import SectionErrorBoundary from './section-error-boundary.vue';
-import { resolveSection } from './section-registry';
-import SectionSkeleton from './section-skeleton.vue';
+import { useEntryGate } from './entry-gate';
+import EntryGateView from './entry-gate-view.vue';
+import { REPLAY_SECTION, resolveSection } from './section-registry';
 
 import '@/styles/index.css';
 
@@ -23,58 +32,54 @@ const props = defineProps<{
   section: string;
 }>();
 
-const { level } = useAccess();
+ensureThemeInstalled();
 
-/** 等级不足的页面换成「成员与团队」（原版 `levelHidden`）。 */
-const active = computed(() => effectiveSection(props.section, level.value));
-const resolved = computed(() => resolveSection(active.value));
-const sectionName = computed(
-  () => pageBySection(active.value)?.title ?? active.value,
+const { ready } = useEntryGate();
+const bare = computed(() => props.section === REPLAY_SECTION);
+const replay = computed(() => resolveSection(REPLAY_SECTION));
+
+let release: (() => void) | null = null;
+watch(
+  () => ready.value && !bare.value,
+  (run) => {
+    if (run) {
+      release ??= acquireRuntime();
+    } else {
+      release?.();
+      release = null;
+    }
+  },
+  { immediate: true },
 );
-
-// 停留在页面上时等级变了（会话信息晚到、被降级）：把 store 也换过去，路由桥
-// 随之把地址栏带到「成员与团队」。
-watch(active, (section) => {
-  if (!isKnownSection(props.section)) return;
-  if (useSectionStore.getState().activeSection !== section) {
-    useSectionStore.getState().setActiveSection(section);
-  }
+onBeforeUnmount(() => {
+  release?.();
+  release = null;
 });
+
+// 模板三个分支的根都必须是单个元素（注释也不能和根并列，开发模式下注释会让根
+// 变成 Fragment）：宿主布局用 `<Transition mode="out-in">` 包路由页面，根是
+// Fragment 时离场不回调 afterLeave（下一页永远不渲染），根是 Teleport 时
+// afterLeave 在 patch 中途同步回调（重入更新，抛错）。鉴权门的界面本身传送到
+// body，所以未放行的分支用一个空的 `<div>` 当根。
 </script>
 
 <template>
-  <div
-    class="at-root at-page flex flex-col overflow-hidden bg-background"
-    :data-section="active"
-  >
-    <div v-if="resolved.conversation" class="flex-1 flex flex-col min-h-0">
-      <SectionErrorBoundary :section-name="sectionName">
-        <Suspense>
-          <component
-            :is="resolved.component"
-            :key="active"
-            v-bind="resolved.props"
-          />
-          <template #fallback>
-            <SectionSkeleton />
-          </template>
-        </Suspense>
-      </SectionErrorBoundary>
-    </div>
-    <main
-      v-else
-      class="flex-1 overflow-y-auto custom-scrollbar p-5 md:px-6 md:pb-6 md:pt-3"
-    >
-      <div :key="active" class="mx-auto w-full max-w-[1440px] at-section-enter">
-        <SectionErrorBoundary :section-name="sectionName">
-          <Suspense>
-            <component :is="resolved.component" v-bind="resolved.props" />
-            <template #fallback>
-              <SectionSkeleton />
-            </template>
-          </Suspense>
-        </SectionErrorBoundary>
-      </div>
-    </main>
+  <div v-if="!ready" class="at-page-gate">
+    <EntryGateView />
   </div>
+  <div
+    v-else-if="bare"
+    class="at-root at-page overflow-y-auto custom-scrollbar bg-background"
+    :data-section="section"
+  >
+    <SectionErrorBoundary section-name="回放">
+      <Suspense>
+        <component :is="replay.component" v-bind="replay.props" />
+        <template #fallback>
+          <SectionSkeleton />
+        </template>
+      </Suspense>
+    </SectionErrorBoundary>
+  </div>
+  <AgentTeamsDashboard v-else :section="section" />
 </template>

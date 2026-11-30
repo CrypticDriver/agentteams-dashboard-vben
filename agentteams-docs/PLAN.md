@@ -84,12 +84,26 @@ agentteams-docs/                     启动说明、对照清单、验收用例�
 | 任务 | 负责目录 |
 | --- | --- |
 | B1 composables | `M/hooks/**`（查询键、间隔、失效、乐观更新与原版一致；全局 Matrix 同步） |
-| B2 外壳 | `M/shell/**` 完整化（鉴权门、横幅、工具条、单例运行时）、`components/auth`、`components/setup`、`components/dashboard` 顶层外壳件（header、command-palette、notification-popover、global-work-status、connection/pending banner、settings/**、theme、footer 等）、`components/client-auth-installer`、`components/plugins`、`plugins/**` |
-| B3 共享小件 | `components/dashboard` 顶层共享件（phase-badge、status-dot、copy-button、confirm-delete-dialog、section-header/empty-state/skeleton/error-boundary、api-error-state、info-tip、health-ring、truncated-id、html-preview、resource-list-menu、project-dag-svg、event-debug-info、图标、topology、knowledge-graph3d）、`components/dashboard/sections/shared`、`components/worker-session-dot` |
+| B2a 外壳 | `M/shell/**` 完整化（入口鉴权门单例、页面内外壳）、`M/core/runtime.ts`（应用级运行时，按页面引用计数启停）、`components/auth`、`components/setup`、`components/client-auth-installer`、`components/dashboard` 顶层外壳件（agent-teams-dashboard、header、command-palette、notification-popover、global-work-status、connection/pending banner、footer、nav-items、workspace-navigation、use-active-section、mobile-quick-bar、两个导航图标）、外壳依赖的聊天纯函数文件。侧栏沿用 Vben 菜单，角标/红点/可见性落到菜单上 |
+| B2b 设置与主题 | `components/dashboard/settings-dialog`、`settings/**`、`components/theme`、`M/styles/**`（主题作用域：明暗由 Vben preferences 单写，模块特有外观限定在 `.at-root` 与弹层） |
+| B2c 插件 | `components/plugins`、`plugins/**`（两个内置插件用 Vue 重写；插件契约改为 Vue 组件）、开发代理 `/plugins` |
+| B3 共享小件 | `components/dashboard` 顶层共享件（phase-badge、status-dot、copy-button、confirm-delete-dialog、section-header/empty-state/skeleton/error-boundary、api-error-state、info-tip、health-ring、truncated-id、html-preview、resource-list-menu、project-dag-svg、event-debug-info、topology、knowledge-graph3d）、`components/dashboard/sections/shared`、`components/worker-session-dot` |
 | B4/B5 模拟服务业务接口 | `apps/agentteams-mock/src/routes/{resources,platform}/**`（inventory 03 / 04） |
 
 ### 波次 C（页面，依赖 B）
-按源目录分批：chat（3 批）、workers（3 批）、teams + millforge + team-agents（2 批）、humans、managers、models + mcps + skills + 资源中心、knowledge + files、tasks + projects + artifacts + coding-runs + loops + my-workbench + hitl、audit + tracing + overview + replay、a2ui 渲染器。每批同时产出 `agentteams-docs/parity/<批>.md`。
+按源目录分批，顺序由目录间的导入关系决定（被依赖的先做）。每批同时产出 `agentteams-docs/parity/<批>.md`，其中"对外接口差异"一节供后续批次使用。
+
+| 顺序 | 批次 | 范围 | 依赖 |
+| --- | --- | --- | --- |
+| 1 | C1 资产 | models-section、manager-model-setup、mcps、skills、resource-center-section | 仅共享件 |
+| 1 | C2 文件 | files-section、files | 仅共享件 |
+| 1 | C3 用户 | humans-section、humans | 仅共享件 |
+| 2 | C4 聊天（3 批） | chat 视图层（markdown-message、消息气泡、EventTile、工具调用、a2ui 渲染器、各类卡片）→ 结构层（时间线、分组、滚动、线程）→ 房间与入口（ChatRoom、ChatSection、输入框、上传、侧栏） | B2a 的聊天纯函数；projects 的 artifact-state-badge、release-controls |
+| 2 | C5 Worker（3 批） | workers-section、workers（含 runtime-config） | C1 的 mcp-selector、skill-selector；managers 的 manager-drawer-logic |
+| 2 | C6 Manager | managers-section、managers | workers 的 worker-env-editor |
+| 3 | C7 团队 | teams-section、teams（含 millforge）、team-agents、resources-section | C1、C5、C6 |
+| 3 | C8 任务 | tasks-section、projects、project-\*-panel、artifacts-section、coding-runs-section、loops、my-workbench-section、welcome-steps、demo-space-dialog、hitl-inbox-card、task-selectors | chat 的 markdown-message 与卡片 |
+| 3 | C9 知识库与治理 | knowledge-section、knowledge、audit-section、tracing-section、tracing-settings-dialog、overview-section、replay 页 | chat 的 markdown-message；C8 的 hitl-inbox-card |
 
 ### 波次 D（验收与文档）
 - `apps/agentteams-e2e`：四类重点用例（配置保存生效、只读权限、切房与断线重连、文件上传下载）+ 每页冒烟；
