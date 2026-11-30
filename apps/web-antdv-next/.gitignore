@@ -1,0 +1,2 @@
+# AgentTeams 本地语音识别的模型与 WASM 运行时（pnpm prepare:speech 生成）
+public/speech/

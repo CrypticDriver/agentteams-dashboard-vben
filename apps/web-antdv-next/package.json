@@ -21,6 +21,7 @@
     "build:at": "pnpm vite build --mode agentteams",
     "dev": "pnpm vite --mode development",
     "dev:at": "pnpm vite --mode agentteams",
+    "prepare:speech": "node scripts/prepare-speech-assets.mjs",
     "preview": "vite preview",
     "test:at": "vitest run",
     "typecheck": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vue-tsc --noEmit --skipLibCheck",
