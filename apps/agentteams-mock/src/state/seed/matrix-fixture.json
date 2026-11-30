@@ -1,0 +1,1228 @@
+{
+  "server_name": "agentteams.local",
+  "homeserver": "http://agentteams-controller:6167",
+  "users": [
+    {
+      "user_id": "@admin:agentteams.local",
+      "displayname": "Admin",
+      "kind": "human",
+      "dashboard_level": 3,
+      "access_token": "mock_tok_admin_0001",
+      "device_id": "MOCKDEVADMIN1"
+    },
+    {
+      "user_id": "@alice:agentteams.local",
+      "displayname": "Alice",
+      "kind": "human",
+      "dashboard_level": 2,
+      "access_token": "mock_tok_alice_0001",
+      "device_id": "MOCKDEVALICE1"
+    },
+    {
+      "user_id": "@observer:agentteams.local",
+      "displayname": "Observer",
+      "kind": "human",
+      "dashboard_level": 1,
+      "access_token": "mock_tok_observer_0001",
+      "device_id": "MOCKDEVOBSRV1"
+    },
+    {
+      "user_id": "@manager:agentteams.local",
+      "displayname": "manager",
+      "kind": "manager",
+      "runtime": "openclaw"
+    },
+    {
+      "user_id": "@alpha-lead:agentteams.local",
+      "displayname": "alpha-lead",
+      "kind": "worker",
+      "runtime": "qwenpaw"
+    },
+    {
+      "user_id": "@coder:agentteams.local",
+      "displayname": "coder",
+      "kind": "worker",
+      "runtime": "openclaw"
+    },
+    {
+      "user_id": "@reviewer:agentteams.local",
+      "displayname": "reviewer",
+      "kind": "worker",
+      "runtime": "copaw"
+    },
+    {
+      "user_id": "@tester:agentteams.local",
+      "displayname": "tester",
+      "kind": "worker",
+      "runtime": "hermes"
+    },
+    {
+      "user_id": "@beta-lead:agentteams.local",
+      "displayname": "beta-lead",
+      "kind": "worker",
+      "runtime": "openclaw"
+    }
+  ],
+  "media": [
+    {
+      "mxc": "mxc://agentteams.local/seedImgLogin01",
+      "filename": "login-after.png",
+      "content_type": "image/png",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    },
+    {
+      "mxc": "mxc://agentteams.local/seedPdfReport01",
+      "filename": "验收报告.pdf",
+      "content_type": "application/pdf",
+      "text": "%PDF-1.4\n% agentteams mock seed: acceptance report\n%%EOF\n"
+    },
+    {
+      "mxc": "mxc://agentteams.local/seedHtmlPreview01",
+      "filename": "preview.html",
+      "content_type": "text/html; charset=utf-8",
+      "text": "<!doctype html><html><head><meta charset=\"utf-8\"><title>登录页预览</title></head><body><h1>登录页预览</h1><p>seed</p></body></html>"
+    },
+    {
+      "mxc": "mxc://agentteams.local/seedLongMsg01",
+      "filename": "full-reply.md",
+      "content_type": "text/markdown; charset=utf-8",
+      "text": "# 完整变更说明\n\n1. 重写表单校验\n2. 补充 12 条单测\n3. 修复 Safari 白屏\n"
+    },
+    {
+      "mxc": "mxc://agentteams.local/seedLogTxt01",
+      "filename": "full-log.txt",
+      "content_type": "text/plain; charset=utf-8",
+      "text": "[12:00:01] pnpm test login\n[12:00:09] 12 passed\n"
+    }
+  ],
+  "rooms": [
+    {
+      "room_id": "!ops:agentteams.local",
+      "name": null,
+      "creator": "@manager:agentteams.local",
+      "members": ["@admin:agentteams.local", "@manager:agentteams.local"],
+      "read": {
+        "@admin:agentteams.local": {
+          "receipt": "$ops_0013",
+          "fully_read": "$ops_0013",
+          "unread": [1, 0]
+        }
+      },
+      "events": [
+        {
+          "id": "$ops_0001",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 86400,
+          "content": {
+            "msgtype": "m.text",
+            "body": "列一下当前所有 Worker 的状态"
+          }
+        },
+        {
+          "id": "$ops_0002",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 86380,
+          "content": {
+            "msgtype": "m.text",
+            "body": "## Worker 状态\n\n| Worker | Runtime | 状态 |\n|---|---|---|\n| coder | openclaw | Running |\n| reviewer | copaw | Running |\n| tester | hermes | Sleeping |\n\n- [x] 已同步团队 `alpha`\n- [ ] 待同步团队 `beta`\n\n> 数据来自 Controller 快照。"
+          }
+        },
+        {
+          "id": "$ops_0003",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 86000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "给个健康检查脚本"
+          }
+        },
+        {
+          "id": "$ops_0004",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 85980,
+          "content": {
+            "msgtype": "m.text",
+            "body": "保存为 `check.sh` 后执行。\n\n```bash\n#!/usr/bin/env bash\nset -euo pipefail\ncurl -fsS \"$CONTROLLER_URL/healthz\" && echo OK\n```\n\n返回示例。\n\n```json\n{ \"status\": \"ok\", \"workers\": 3 }\n```"
+          }
+        },
+        {
+          "id": "$ops_0005",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 85000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "画一下消息链路"
+          }
+        },
+        {
+          "id": "$ops_0006",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 84980,
+          "content": {
+            "msgtype": "m.text",
+            "body": "消息链路。\n\n```mermaid\nsequenceDiagram\n  participant U as 用户\n  participant D as Dashboard\n  participant M as Matrix\n  participant W as Worker\n  U->>D: 发送消息\n  D->>M: PUT /send\n  M-->>W: sync\n  W-->>M: 回复\n  M-->>D: sync\n```"
+          }
+        },
+        {
+          "id": "$ops_0007",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 84000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "同步失败后的退避时间怎么算"
+          }
+        },
+        {
+          "id": "$ops_0008",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 83980,
+          "content": {
+            "msgtype": "m.text",
+            "body": "第 $n$ 次连续失败后的等待时间为 $t_n = \\min(1000 \\cdot 2^{n}, 5000)$ 毫秒。\n\n$$\nT_{total} = \\sum_{n=1}^{N} t_n\n$$"
+          }
+        },
+        {
+          "id": "$ops_0009",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 7300,
+          "content": {
+            "msgtype": "m.text",
+            "body": "检查一下 alpha 团队的 Worker"
+          }
+        },
+        {
+          "id": "$ops_0010",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 7290,
+          "content": {
+            "msgtype": "m.text",
+            "body": "Thinking:\n\n需要先列出 Worker，再逐个检查容器状态。",
+            "org.agentteams.run_id": "run-ops-01"
+          }
+        },
+        {
+          "id": "$ops_0011",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 7280,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "calling list_workers",
+            "org.agentteams.run_id": "run-ops-01"
+          }
+        },
+        {
+          "id": "$ops_0012",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 7270,
+          "content": {
+            "msgtype": "m.text",
+            "body": "alpha 团队共 3 个 Worker：coder、reviewer 运行中，tester 已休眠。",
+            "org.agentteams.run_id": "run-ops-01"
+          }
+        },
+        {
+          "id": "$ops_0013",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 7200,
+          "content": {
+            "msgtype": "m.text",
+            "body": "beta 团队还没有管理员。\n\n```team-admin\n{\"confirmation_id\":\"admin-beta-1\",\"question\":\"选择 beta 团队管理员\",\"options\":[{\"id\":\"alice\",\"label\":\"Alice（alice）\"},{\"id\":\"admin\",\"label\":\"Admin（admin）\"}]}\n```"
+          }
+        },
+        {
+          "id": "$ops_0014",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 600,
+          "content": {
+            "msgtype": "m.text",
+            "body": "⏳ Waiting for approval / 等待审批\n\nTool / 工具: execute_shell_command\nTriggered by / 触发来源: Tool Guard / 工具护栏\nParameters / 参数:\n{ \"command\": \"kubectl rollout restart deploy/login -n alpha\" }\n\n💡 Triggered by tool guardrails\nType /approve to approve, or send any message to deny."
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!alpha-lead-dm:agentteams.local",
+      "name": null,
+      "creator": "@manager:agentteams.local",
+      "members": ["@admin:agentteams.local", "@alpha-lead:agentteams.local"],
+      "read": {
+        "@admin:agentteams.local": {
+          "receipt": "$lead_0008",
+          "fully_read": "$lead_0008",
+          "unread": [1, 0]
+        }
+      },
+      "events": [
+        {
+          "id": "$lead_0001",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 5400,
+          "content": {
+            "msgtype": "m.text",
+            "body": "@alpha-lead 安排一下登录页重构的发布",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<a href=\"https://matrix.to/#/%40alpha-lead%3Aagentteams.local\">alpha-lead</a> 安排一下登录页重构的发布"
+          }
+        },
+        {
+          "id": "$lead_0002",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 5395,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "处理中..."
+          }
+        },
+        {
+          "id": "$lead_0003",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 5390,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "Thinking:\n\n先确认发布窗口，再拆分任务。",
+            "m.relates_to": {
+              "rel_type": "m.thread",
+              "event_id": "$lead_0002"
+            }
+          }
+        },
+        {
+          "id": "$lead_0004",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 5385,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "tool: web_search",
+            "m.relates_to": {
+              "rel_type": "m.thread",
+              "event_id": "$lead_0002"
+            }
+          }
+        },
+        {
+          "id": "$lead_0005",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 5370,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* 发布计划已拟定：周四 20:00 灰度 10%，周五全量。",
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "发布计划已拟定：周四 20:00 灰度 10%，周五全量。"
+            },
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$lead_0002"
+            }
+          }
+        },
+        {
+          "id": "$lead_0006",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 5000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "发布策略选哪种？蓝绿发布 / 金丝雀",
+            "org.agentteams.run": {
+              "version": "1",
+              "run_id": "run-lead-01",
+              "blocks": [
+                {
+                  "type": "confirmation",
+                  "tool_name": "ask_human",
+                  "confirmation_id": "conf-seed-answered",
+                  "question": "发布策略选哪种？",
+                  "options": [
+                    {
+                      "id": "bluegreen",
+                      "label": "蓝绿发布",
+                      "recommended": true
+                    },
+                    {
+                      "id": "canary",
+                      "label": "金丝雀",
+                      "description": "先 10% 流量"
+                    }
+                  ],
+                  "expires_at": {
+                    "$ts": 86400000
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "$lead_0007",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 4900,
+          "content": {
+            "msgtype": "m.text",
+            "body": "@alpha-lead 【干预答复】\nA1：蓝绿发布",
+            "m.relates_to": {
+              "rel_type": "m.reference",
+              "event_id": "$lead_0006"
+            }
+          }
+        },
+        {
+          "id": "$lead_0008",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 4880,
+          "content": {
+            "msgtype": "m.text",
+            "body": "收到，按蓝绿发布执行。"
+          }
+        },
+        {
+          "id": "$lead_0009",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 900,
+          "content": {
+            "msgtype": "m.text",
+            "body": "需要你确认两件事：灰度比例、通知范围。",
+            "org.agentteams.run": {
+              "version": "1",
+              "run_id": "run-lead-02",
+              "blocks": [
+                {
+                  "type": "confirmation",
+                  "tool_name": "ask_human",
+                  "confirmation_id": "conf-seed-pending",
+                  "questions": [
+                    {
+                      "id": "q1",
+                      "question": "灰度比例选多少？",
+                      "options": [
+                        {
+                          "id": "p10",
+                          "label": "10%",
+                          "recommended": true
+                        },
+                        {
+                          "id": "p30",
+                          "label": "30%"
+                        },
+                        {
+                          "id": "p50",
+                          "label": "50%"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "q2",
+                      "question": "需要通知哪些人？",
+                      "multi_select": true,
+                      "options": [
+                        {
+                          "id": "alice",
+                          "label": "Alice"
+                        },
+                        {
+                          "id": "oncall",
+                          "label": "值班运维"
+                        }
+                      ]
+                    }
+                  ],
+                  "requested_of": "@admin:agentteams.local",
+                  "expires_at": {
+                    "$ts": 86400000
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!alpha-team:agentteams.local",
+      "name": "alpha 团队房间",
+      "creator": "@manager:agentteams.local",
+      "members": [
+        "@admin:agentteams.local",
+        "@alice:agentteams.local",
+        "@manager:agentteams.local",
+        "@alpha-lead:agentteams.local",
+        "@coder:agentteams.local",
+        "@reviewer:agentteams.local",
+        "@tester:agentteams.local"
+      ],
+      "read": {
+        "@admin:agentteams.local": {
+          "receipt": "$alpha_0006",
+          "fully_read": "$alpha_0006",
+          "unread": [2, 0]
+        },
+        "@alice:agentteams.local": {
+          "receipt": "$alpha_0007",
+          "fully_read": "$alpha_0007",
+          "unread": [1, 0]
+        }
+      },
+      "events": [
+        {
+          "id": "$alpha_0001",
+          "sender": "@alice:agentteams.local",
+          "ago_s": 7200,
+          "content": {
+            "msgtype": "m.text",
+            "body": "@coder 登录页在 Safari 下白屏，麻烦看一下",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<a href=\"https://matrix.to/#/%40coder%3Aagentteams.local\">coder</a> 登录页在 Safari 下白屏，麻烦看一下"
+          }
+        },
+        {
+          "id": "$alpha_0002",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 7140,
+          "content": {
+            "msgtype": "m.text",
+            "body": "收到，正在排查。",
+            "m.relates_to": {
+              "m.in_reply_to": {
+                "event_id": "$alpha_0001"
+              }
+            }
+          }
+        },
+        {
+          "id": "$alpha_0003",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 7000,
+          "content": {
+            "msgtype": "m.emote",
+            "body": "正在围观"
+          }
+        },
+        {
+          "id": "$alpha_0004",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 6900,
+          "content": {
+            "msgtype": "m.text",
+            "body": "修复后请同步到 staging"
+          }
+        },
+        {
+          "id": "$alpha_0004_e1",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 6880,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* 修复后请同步到 staging 和 preprod",
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "修复后请同步到 staging 和 preprod"
+            },
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$alpha_0004"
+            }
+          }
+        },
+        {
+          "id": "$alpha_0005",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 6600,
+          "content": {
+            "msgtype": "m.text",
+            "body": "临时口令 123456（稍后删除）"
+          }
+        },
+        {
+          "id": "$alpha_0006",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 3700,
+          "content": {
+            "msgtype": "m.text",
+            "body": "Worker tester container has been automatically paused due to idle timeout. It will be automatically resumed when a task is assigned."
+          }
+        },
+        {
+          "id": "$alpha_0007",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 3600,
+          "content": {
+            "msgtype": "m.text",
+            "body": "登录页已修复，见 PR #12"
+          }
+        },
+        {
+          "id": "$alpha_0008",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 3540,
+          "content": {
+            "msgtype": "m.text",
+            "body": "LGTM",
+            "m.relates_to": {
+              "rel_type": "m.thread",
+              "event_id": "$alpha_0007"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!proj-login:agentteams.local",
+      "name": "登录页重构",
+      "creator": "@alpha-lead:agentteams.local",
+      "members": [
+        "@admin:agentteams.local",
+        "@alice:agentteams.local",
+        "@alpha-lead:agentteams.local",
+        "@coder:agentteams.local",
+        "@reviewer:agentteams.local",
+        "@tester:agentteams.local"
+      ],
+      "read": {
+        "@admin:agentteams.local": {
+          "receipt": "$proj_0021",
+          "fully_read": "$proj_0021",
+          "unread": [3, 1]
+        },
+        "@alice:agentteams.local": {
+          "receipt": "$proj_0022",
+          "fully_read": "$proj_0022",
+          "unread": [2, 0]
+        }
+      },
+      "events": [
+        {
+          "id": "$proj_0001",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 10800,
+          "content": {
+            "msgtype": "m.text",
+            "body": "工作流启动",
+            "agentteams.workflow": {
+              "title": "登录页重构",
+              "status": "in_progress",
+              "runId": "proj-login",
+              "subagents": [
+                {
+                  "name": "coder",
+                  "status": "completed",
+                  "summary": "重写表单校验",
+                  "deliverableCount": 2
+                },
+                {
+                  "name": "reviewer",
+                  "status": "running"
+                },
+                {
+                  "name": "tester",
+                  "status": ""
+                }
+              ],
+              "steps": [
+                {
+                  "id": "s1",
+                  "title": "规划",
+                  "status": "completed"
+                },
+                {
+                  "id": "s2",
+                  "title": "实现",
+                  "status": "completed",
+                  "assignedTo": "coder",
+                  "dependsOn": ["s1"]
+                },
+                {
+                  "id": "s3",
+                  "title": "评审",
+                  "status": "running",
+                  "assignedTo": "reviewer",
+                  "dependsOn": ["s2"]
+                },
+                {
+                  "id": "s4",
+                  "title": "测试",
+                  "status": "",
+                  "assignedTo": "tester",
+                  "dependsOn": ["s3"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "$proj_0002",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 10700,
+          "content": {
+            "msgtype": "m.text",
+            "body": "已完成表单校验重写，单测 12/12 通过。",
+            "org.agentteams.run": {
+              "version": "1",
+              "run_id": "run-coder-07",
+              "step_id": "s2",
+              "blocks": [
+                {
+                  "type": "thinking",
+                  "content": "先看现有校验逻辑，再决定是否抽公共函数。"
+                },
+                {
+                  "type": "tool_call",
+                  "tool_name": "read_file",
+                  "arguments": {
+                    "path": "src/legacy/login.js"
+                  },
+                  "status": "failed",
+                  "tool_call_id": "call-001",
+                  "result": "ENOENT: no such file or directory"
+                },
+                {
+                  "type": "tool_call",
+                  "tool_name": "execute_shell_command",
+                  "arguments": {
+                    "command": "pnpm test login"
+                  },
+                  "status": "succeeded",
+                  "tool_call_id": "call-002",
+                  "result": "12 passed",
+                  "started_at": {
+                    "$ts": -10705000
+                  },
+                  "finished_at": {
+                    "$ts": -10701000
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "已完成表单校验重写，单测 12/12 通过。"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "$proj_0003",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 10400,
+          "content": {
+            "msgtype": "m.image",
+            "body": "login-after.png",
+            "url": "mxc://agentteams.local/seedImgLogin01",
+            "info": {
+              "mimetype": "image/png",
+              "size": 70,
+              "w": 1,
+              "h": 1
+            }
+          }
+        },
+        {
+          "id": "$proj_0004",
+          "sender": "@alice:agentteams.local",
+          "ago_s": 10200,
+          "content": {
+            "msgtype": "m.file",
+            "body": "验收报告.pdf",
+            "url": "mxc://agentteams.local/seedPdfReport01",
+            "info": {
+              "mimetype": "application/pdf",
+              "size": 57
+            }
+          }
+        },
+        {
+          "id": "$proj_0005",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 10000,
+          "content": {
+            "msgtype": "m.file",
+            "body": "preview.html",
+            "url": "mxc://agentteams.local/seedHtmlPreview01",
+            "info": {
+              "mimetype": "text/html",
+              "size": 141
+            }
+          }
+        },
+        {
+          "id": "$proj_0006",
+          "sender": "@tester:agentteams.local",
+          "ago_s": 9000,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "正在整理思路，然后给出结论"
+          }
+        },
+        {
+          "id": "$proj_0007",
+          "sender": "@tester:agentteams.local",
+          "ago_s": 8990,
+          "content": {
+            "msgtype": "m.text",
+            "body": "🔧 **web_search**\n```json\n{\"query\":\"Safari 17 白屏 polyfill\"}\n```"
+          }
+        },
+        {
+          "id": "$proj_0008",
+          "sender": "@tester:agentteams.local",
+          "ago_s": 8980,
+          "content": {
+            "msgtype": "m.text",
+            "body": "回归通过：Chrome、Safari、Firefox 三端登录正常。"
+          }
+        },
+        {
+          "id": "$proj_0009",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 8000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "sequence_number=12 object='message' status='completed' error=None id='msg_aaa' type='reasoning' role='assistant' content=[TextContent(sequence_number=None, object='content', status=None, error=None, type='text', index=0, delta=None, msg_id='msg_aaa', text='先分析需求，再给出方案。')] code=None message=None usage=None metadata={}"
+          }
+        },
+        {
+          "id": "$proj_0010",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 7995,
+          "content": {
+            "msgtype": "m.text",
+            "body": "sequence_number=13 object='message' status='completed' error=None id='msg_bbb' type='function_call' role='assistant' content=[DataContent(sequence_number=None, object='content', status=None, error=None, type='data', index=0, delta=None, msg_id='msg_bbb', data={'call_id': 'call_1', 'name': 'read_file', 'arguments': '{\"path\": \"~/SOUL.md\"}'})] code=None message=None usage=None metadata={}"
+          }
+        },
+        {
+          "id": "$proj_0011",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 7990,
+          "content": {
+            "msgtype": "m.text",
+            "body": "sequence_number=14 object='message' status='completed' error=None id='msg_ccc' type='function_call_output' role='assistant' content=[DataContent(sequence_number=None, object='content', status=None, error=None, type='data', index=0, delta=None, msg_id='msg_ccc', data={'call_id': 'call_1', 'name': 'read_file', 'output': '# SOUL\\n内容'})] code=None message=None usage=None metadata={}"
+          }
+        },
+        {
+          "id": "$proj_0012",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 7985,
+          "content": {
+            "msgtype": "m.text",
+            "body": "sequence_number=88 object='message' status='completed' error=None id='msg_3474e5b2-5d0f-4f3e-bea5-05997607507b' type='message' role='assistant' content=[TextContent(sequence_number=None, object='content', status=None, error=None, type='text', index=0, delta=None, msg_id='msg_3474e5b2-5d0f-4f3e-bea5-05997607507b', text='好的！既然你让我自由发挥，那我就给自己定个实用的人设，有需要随时调整。'), TextContent(sequence_number=None, object='content', status=None, error=None, type='text', index=1, delta=None, msg_id='msg_3474e5b2-5d0f-4f3e-bea5-05997607507b', text='')] code=None message=None usage=None metadata={}"
+          }
+        },
+        {
+          "id": "$proj_0013",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 7800,
+          "content": {
+            "msgtype": "m.text",
+            "body": "审查报告（第 1 轮）：需修订，1 阻断 1 建议。",
+            "org.agentteams.run": {
+              "version": "1",
+              "run_id": "run-review-01",
+              "blocks": [
+                {
+                  "type": "review.report",
+                  "round": 1,
+                  "verdict": "revision_needed",
+                  "title": "登录页重构审查",
+                  "summary": "1 阻断 1 建议",
+                  "project_id": "proj-login",
+                  "issues": [
+                    {
+                      "id": "i1",
+                      "severity": "blocker",
+                      "anchor": "src/login/form.tsx:42",
+                      "repro": "空密码提交未拦截",
+                      "owner_node": "s2"
+                    },
+                    {
+                      "id": "i2",
+                      "severity": "suggestion",
+                      "anchor": "src/login/styles.css"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "$proj_0014",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 7700,
+          "content": {
+            "msgtype": "m.file",
+            "body": "full-log.txt",
+            "url": "mxc://agentteams.local/seedLogTxt01",
+            "info": {
+              "mimetype": "text/plain"
+            },
+            "m.relates_to": {
+              "rel_type": "com.agentteams.attachment",
+              "event_id": "$proj_0002"
+            }
+          }
+        },
+        {
+          "id": "$proj_0015",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 7500,
+          "content": {
+            "msgtype": "m.text",
+            "body": "以下是完整变更说明的开头部分。\n\n<单条 Matrix 消息已按安全长度截断，完整内容已缓存为 Matrix 附件：full-reply.md，附件地址：mxc://agentteams.local/seedLongMsg01。>",
+            "com.agentteams.long_message": {
+              "version": 1,
+              "url": "mxc://agentteams.local/seedLongMsg01",
+              "filename": "full-reply.md",
+              "mimetype": "text/markdown"
+            }
+          }
+        },
+        {
+          "id": "$proj_0016",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 7000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "请按这个计划补测试\n\n引用的工作空间文件（请读取这些指定文件，不要重新选择文件）：\n- 文件名：\"plan.md\"；Worker工作空间 \"coder\"；文件键：\"docs/plan.md\"",
+            "com.agentteams.file_refs": {
+              "refs": [
+                {
+                  "name": "plan.md",
+                  "key": "docs/plan.md",
+                  "size": 2048,
+                  "workspace": {
+                    "kind": "worker",
+                    "ownerName": "coder"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "$proj_0017",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 6800,
+          "content": {
+            "msgtype": "m.text",
+            "body": "发布前检查清单。\n\n```a2ui\n[{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"chat-message\",\"catalogId\":\"agentteams-chat\"}},{\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"chat-message\",\"components\":[{\"id\":\"root\",\"component\":\"MarkdownBlock\",\"content\":\"**发布检查**：构建通过，等待评审。\"}]}}]\n```\n\n清单已生成，评审通过后即可发布。"
+          }
+        },
+        {
+          "id": "$proj_0018",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 6500,
+          "content": {
+            "msgtype": "m.text",
+            "body": "运行失败",
+            "org.agentteams.run": {
+              "version": "1",
+              "run_id": "run-coder-08",
+              "blocks": [
+                {
+                  "type": "error",
+                  "kind": "failed",
+                  "title": "Worker 容器异常崩溃退出"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "$proj_0019",
+          "sender": "@tester:agentteams.local",
+          "ago_s": 6000,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "处理中..."
+          }
+        },
+        {
+          "id": "$proj_0019_r1",
+          "sender": "@tester:agentteams.local",
+          "ago_s": 5990,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* 已取消",
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "已取消"
+            },
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$proj_0019"
+            }
+          }
+        },
+        {
+          "id": "$proj_0020",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 5500,
+          "content": {
+            "msgtype": "m.text",
+            "body": "准备执行\n```card\n{\"type\":\"tool_call\",\"tool_name\":\"read_file\",\"status\":\"success\"}\n```\n执行完成"
+          }
+        },
+        {
+          "id": "$proj_0021",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 5200,
+          "content": {
+            "msgtype": "m.text",
+            "body": "<details class=\"thinking\">先分析再回答</details>\n\n本次变更无需回滚。"
+          }
+        },
+        {
+          "id": "$proj_0022",
+          "sender": "@alice:agentteams.local",
+          "ago_s": 1200,
+          "content": {
+            "msgtype": "m.text",
+            "body": "@admin 可以合并了吗",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<a href=\"https://matrix.to/#/%40admin%3Aagentteams.local\">admin</a> 可以合并了吗",
+            "m.mentions": {
+              "user_ids": ["@admin:agentteams.local"]
+            }
+          }
+        },
+        {
+          "id": "$proj_0023",
+          "sender": "@alpha-lead:agentteams.local",
+          "ago_s": 600,
+          "content": {
+            "msgtype": "m.text",
+            "body": "评审意见已处理完毕，等待管理员合并。"
+          }
+        },
+        {
+          "id": "$proj_0024",
+          "sender": "@reviewer:agentteams.local",
+          "ago_s": 300,
+          "content": {
+            "msgtype": "m.text",
+            "body": "第 2 轮复审通过。"
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!coder:agentteams.local",
+      "name": null,
+      "creator": "@manager:agentteams.local",
+      "members": ["@admin:agentteams.local", "@coder:agentteams.local"],
+      "read": {
+        "@admin:agentteams.local": {
+          "receipt": "$coder_0004",
+          "fully_read": "$coder_0004",
+          "unread": [0, 0]
+        }
+      },
+      "events": [
+        {
+          "id": "$coder_0001",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 4000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "部署 staging"
+          }
+        },
+        {
+          "id": "$coder_0002",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 3990,
+          "content": {
+            "msgtype": "m.notice",
+            "body": "处理中..."
+          }
+        },
+        {
+          "id": "$coder_0002_r1",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 3989,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* 部署已",
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "部署已",
+              "org.agentteams.streaming": true
+            },
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$coder_0002"
+            }
+          }
+        },
+        {
+          "id": "$coder_0002_r2",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 3988,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* 部署已完成，",
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "部署已完成，",
+              "org.agentteams.streaming": true
+            },
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$coder_0002"
+            }
+          }
+        },
+        {
+          "id": "$coder_0002_r3",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 3987,
+          "content": {
+            "msgtype": "m.text",
+            "body": "* 部署已完成，耗时 42s。",
+            "m.new_content": {
+              "msgtype": "m.text",
+              "body": "部署已完成，耗时 42s。"
+            },
+            "m.relates_to": {
+              "rel_type": "m.replace",
+              "event_id": "$coder_0002"
+            }
+          }
+        },
+        {
+          "id": "$coder_0003",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 3000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "数据库迁移怎么做"
+          }
+        },
+        {
+          "id": "$coder_0004",
+          "sender": "@coder:agentteams.local",
+          "ago_s": 2990,
+          "content": {
+            "msgtype": "m.text",
+            "body": "迁移前需要你做个决定。\n\n请选择迁移方式？\n1. 在线迁移（不停机，约 20 分钟）\n2. 停机迁移（约 5 分钟）\n3. 暂不迁移"
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!alice-notes:agentteams.local",
+      "name": null,
+      "creator": "@alice:agentteams.local",
+      "members": ["@alice:agentteams.local", "@admin:agentteams.local"],
+      "read": {},
+      "events": [
+        {
+          "id": "$notes_0001",
+          "sender": "@alice:agentteams.local",
+          "ago_s": 50000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "备忘：周四 20:00 发布窗口"
+          }
+        },
+        {
+          "id": "$notes_0002",
+          "sender": "@admin:agentteams.local",
+          "ago_s": 49000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "收到"
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!lobby:agentteams.local",
+      "name": "公共大厅",
+      "creator": "@admin:agentteams.local",
+      "members": [
+        "@admin:agentteams.local",
+        "@alice:agentteams.local",
+        "@observer:agentteams.local"
+      ],
+      "read": {
+        "@admin:agentteams.local": {
+          "receipt": "$lobby_last",
+          "fully_read": "$lobby_last",
+          "unread": [0, 0]
+        },
+        "@alice:agentteams.local": {
+          "receipt": "$lobby_last",
+          "fully_read": "$lobby_last",
+          "unread": [0, 0]
+        },
+        "@observer:agentteams.local": {
+          "receipt": "$lobby_last",
+          "fully_read": "$lobby_last",
+          "unread": [0, 0]
+        }
+      },
+      "generated_events": {
+        "count": 120
+      },
+      "events": [
+        {
+          "id": "$lobby_a2ui",
+          "sender": "@alice:agentteams.local",
+          "ago_s": 2000,
+          "content": {
+            "msgtype": "m.text",
+            "body": "```a2ui\n[{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"chat-message\",\"catalogId\":\"agentteams-chat\"}},{\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"chat-message\",\"components\":[{\"id\":\"root\",\"component\":\"MarkdownBlock\",\"content\":\"A2UI 已渲染\"}]}}]\n```"
+          }
+        },
+        {
+          "id": "$lobby_r1",
+          "sender": "@observer:agentteams.local",
+          "ago_s": 1500,
+          "content": {}
+        },
+        {
+          "id": "$lobby_redaction_1",
+          "type": "m.room.redaction",
+          "sender": "@observer:agentteams.local",
+          "ago_s": 1490,
+          "redacts": "$lobby_r1",
+          "content": {
+            "reason": "发错了"
+          }
+        },
+        {
+          "id": "$lobby_last",
+          "sender": "@observer:agentteams.local",
+          "ago_s": 1400,
+          "content": {
+            "msgtype": "m.text",
+            "body": "大家好"
+          }
+        }
+      ]
+    },
+    {
+      "room_id": "!beta-team:agentteams.local",
+      "name": "beta 团队房间",
+      "creator": "@manager:agentteams.local",
+      "members": ["@manager:agentteams.local", "@beta-lead:agentteams.local"],
+      "invites": [
+        {
+          "user_id": "@admin:agentteams.local",
+          "inviter": "@manager:agentteams.local",
+          "ago_s": 300
+        }
+      ],
+      "read": {},
+      "events": [
+        {
+          "id": "$beta_0001",
+          "sender": "@manager:agentteams.local",
+          "ago_s": 400,
+          "content": {
+            "msgtype": "m.text",
+            "body": "欢迎加入 beta 团队。"
+          }
+        }
+      ]
+    }
+  ]
+}
