@@ -1,0 +1,462 @@
+import type { PluginModule, PluginRecord, Unregister } from './types';
+
+import { atFetch } from '@/core/request';
+import { apiUrl } from '@/lib/api-base';
+
+import { createPluginApi, DASHBOARD_VERSION } from './api';
+import { getBundledPlugins } from './bundled';
+import { HOST_EVENTS, pluginEventBus } from './event-bus';
+import { useExtensionStore } from './extension-store';
+import { installPluginHost } from './host';
+import {
+  fetchManifestJson,
+  hashString,
+  loadUrlPluginModule,
+  resolveEntryUrl,
+} from './loader';
+import { PluginManifestError, validatePluginManifest } from './manifest';
+import { makePluginRecord, usePluginRegistry } from './registry';
+import { purgePluginState } from './sandbox';
+
+/**
+ * Plugin lifecycle orchestrator.
+ *
+ * install → load → activate → deactivate → uninstall
+ *
+ * Failures are contained: a broken plugin is marked `error` and skipped;
+ * the Dashboard shell never throws because of plugin code.
+ */
+
+interface ServerPluginIndex {
+  plugins: Array<{ manifestUrl: string }>;
+}
+
+export class PluginManager {
+  /** f7-1: 在途激活守卫——同一插件并发 activate 只放行第一次。 */
+  private activating = new Set<string>();
+  private deactivateFns = new Map<string, () => Promise<void> | void>();
+  private devWatcher: null | ReturnType<typeof setInterval> = null;
+  private entryHashes = new Map<string, string>();
+  private initPromise: null | Promise<void> = null;
+  private reloadTokens = new Map<string, number>();
+  private unregisters = new Map<string, Unregister[]>();
+
+  /** Load + activate a registered plugin. */
+  async activate(id: string): Promise<void> {
+    const registry = usePluginRegistry.getState();
+    const record = registry.records[id];
+    if (!record) throw new Error(`插件未安装: ${id}`);
+    if (record.status === 'active') return;
+    if (registry.disabledIds.includes(id)) return;
+    // f7-1: 并发 activate（挂起中 enable/disable→enable）的第二次调用在此挡住：
+    // activator.activate 只跑一次，mitt 事件总线（api.ts）不双注册，unregisters
+    // 不被第二次 activate 的初始化清掉。
+    if (this.activating.has(id)) return;
+
+    registry.updateStatus(id, 'enabled');
+    this.unregisters.set(id, []);
+    this.activating.add(id);
+
+    try {
+      const mod = await this.loadModule(record);
+      // f7-1: URL 插件跨网络加载可挂起数秒——挂起期间用户停用了插件的话，
+      // 恢复执行时放弃注入贡献，状态与 disabledIds 保持一致（不再出现开关
+      // 已关但徽标仍是『运行中』的矛盾直到刷新）。
+      if (usePluginRegistry.getState().disabledIds.includes(id)) {
+        this.unregisters.delete(id);
+        usePluginRegistry.getState().updateStatus(id, 'disabled');
+        return;
+      }
+      const activator = mod.default ?? mod;
+      if (typeof activator.activate !== 'function') {
+        throw new TypeError(`插件 ${id}: 入口模块缺少 activate() 导出`);
+      }
+
+      const api = createPluginApi({
+        manifest: record.manifest,
+        trackUnregister: (fn) => {
+          this.unregisters.get(id)?.push(fn);
+        },
+      });
+
+      await activator.activate(api);
+
+      if (typeof activator.deactivate === 'function') {
+        this.deactivateFns.set(id, activator.deactivate.bind(activator));
+      }
+      usePluginRegistry.getState().updateStatus(id, 'active');
+      pluginEventBus.emit(HOST_EVENTS.pluginActivated, { pluginId: id });
+    } catch (error) {
+      // Contain the failure: clean partial contributions, mark error.
+      this.cleanupContributions(id);
+      const message = error instanceof Error ? error.message : String(error);
+      usePluginRegistry.getState().updateStatus(id, 'error', message);
+      pluginEventBus.emit(HOST_EVENTS.pluginError, {
+        pluginId: id,
+        error: message,
+      });
+      console.error(`[plugins] 插件 ${id} 激活失败:`, error);
+      throw error;
+    } finally {
+      this.activating.delete(id);
+    }
+  }
+
+  /** Deactivate: run plugin teardown + force-remove all contributions. */
+  async deactivate(id: string): Promise<void> {
+    const deactivate = this.deactivateFns.get(id);
+    if (deactivate) {
+      try {
+        await deactivate();
+      } catch (error) {
+        console.warn(`[plugins] 插件 ${id} deactivate() 出错:`, error);
+      }
+      this.deactivateFns.delete(id);
+    }
+    this.cleanupContributions(id);
+    pluginEventBus.emit(HOST_EVENTS.pluginDeactivated, { pluginId: id });
+  }
+
+  async disable(id: string): Promise<void> {
+    usePluginRegistry.getState().setDisabled(id, true);
+    await this.deactivate(id);
+    usePluginRegistry.getState().updateStatus(id, 'disabled');
+  }
+
+  async enable(id: string): Promise<void> {
+    usePluginRegistry.getState().setDisabled(id, false);
+    await this.activate(id);
+  }
+
+  /** Idempotent bootstrap: discover + activate all configured plugins. */
+  init(): Promise<void> {
+    if (!this.initPromise) {
+      this.initPromise = this.doInit();
+    }
+    return this.initPromise;
+  }
+
+  /**
+   * Install a plugin from a parsed manifest object (e.g. from a file the user
+   * uploaded via the Settings → Plugins tab).
+   *
+   * Uploaded manifests are not persisted across reloads: only a `plugin.json`
+   * is available locally, never the plugin's code, so the entry can only be
+   * loaded when it points at an absolute http(s) URL (a relative entry cannot
+   * be resolved from an `uploaded://` base). Relative entries are rejected
+   * with a clear error instead of failing silently at activation time.
+   */
+  async installFromManifestJson(
+    manifestJson: unknown,
+    options: { manifestUrl?: string; persist?: boolean } = {},
+  ): Promise<PluginRecord> {
+    const { persist = false } = options;
+    const registry = usePluginRegistry.getState();
+
+    const manifest = validatePluginManifest(manifestJson, {
+      dashboardVersion: DASHBOARD_VERSION,
+    });
+
+    const entry = manifest.entry.dashboard;
+    if (entry && !/^[a-z][a-z0-9+.-]*:/i.test(entry)) {
+      throw new PluginManifestError(
+        `上传的插件入口必须是绝对 http(s) URL（当前 entry.dashboard = "${entry}"），否则无法加载插件代码。请改用「从 URL 安装」指向完整的插件地址。`,
+      );
+    }
+
+    // Synthetic URL derived from the plugin id (not the user's file name, which
+    // may contain spaces and break URL resolution). Only used as an identifier.
+    const manifestUrl =
+      options.manifestUrl ?? `uploaded://${manifest.id}/plugin.json`;
+
+    const existing = registry.records[manifest.id];
+    if (
+      existing &&
+      existing.source.kind === 'url' &&
+      existing.source.manifestUrl === manifestUrl
+    ) {
+      const refreshed: PluginRecord = { ...existing, manifest };
+      registry.upsertRecord(refreshed);
+      if (persist) registry.addInstalledUrl(manifestUrl);
+      return refreshed;
+    }
+    if (existing) {
+      throw new PluginManifestError(
+        `插件 id "${manifest.id}" 已被占用（来源不同）。请先卸载旧插件。`,
+      );
+    }
+
+    const record = makePluginRecord(manifest, { kind: 'url', manifestUrl });
+    usePluginRegistry.getState().upsertRecord(record);
+    if (persist) usePluginRegistry.getState().addInstalledUrl(manifestUrl);
+
+    if (!usePluginRegistry.getState().disabledIds.includes(manifest.id)) {
+      await this.activate(manifest.id);
+    }
+    return usePluginRegistry.getState().records[manifest.id]!;
+  }
+
+  /** Install a plugin from a plugin.json URL. */
+  async installFromUrl(
+    manifestUrl: string,
+    options: { persist?: boolean } = {},
+  ): Promise<PluginRecord> {
+    const { persist = true } = options;
+    const registry = usePluginRegistry.getState();
+
+    const raw = await fetchManifestJson(manifestUrl);
+    const manifest = validatePluginManifest(raw, {
+      dashboardVersion: DASHBOARD_VERSION,
+    });
+
+    const existing = registry.records[manifest.id];
+    if (
+      existing &&
+      existing.source.kind === 'url' &&
+      existing.source.manifestUrl === manifestUrl
+    ) {
+      // Same source: refresh metadata only.
+      const refreshed: PluginRecord = { ...existing, manifest };
+      registry.upsertRecord(refreshed);
+      if (persist) registry.addInstalledUrl(manifestUrl);
+      return refreshed;
+    }
+    if (existing) {
+      throw new PluginManifestError(
+        `插件 id "${manifest.id}" 已被占用（来源不同）。请先卸载旧插件。`,
+      );
+    }
+
+    const record = makePluginRecord(manifest, { kind: 'url', manifestUrl });
+    usePluginRegistry.getState().upsertRecord(record);
+    if (persist) usePluginRegistry.getState().addInstalledUrl(manifestUrl);
+
+    if (!usePluginRegistry.getState().disabledIds.includes(manifest.id)) {
+      await this.activate(manifest.id);
+    }
+    return usePluginRegistry.getState().records[manifest.id]!;
+  }
+
+  /** Re-load + re-activate (dev hot reload). */
+  async reload(id: string): Promise<void> {
+    const registry = usePluginRegistry.getState();
+    const record = registry.records[id];
+    if (!record) return;
+    const wasActive = record.status === 'active';
+    const wasDisabled = registry.disabledIds.includes(id);
+    await this.deactivate(id);
+    this.reloadTokens.set(id, Date.now());
+    // deactivate() leaves the stale 'active' status; reset it so activate()
+    // re-runs instead of early-returning.
+    usePluginRegistry.getState().updateStatus(id, 'installed');
+    if (wasActive && !wasDisabled) {
+      try {
+        await this.activate(id);
+      } catch {
+        // activate() already recorded the error status.
+      }
+    }
+  }
+
+  /** Reset all in-memory state (tests). */
+  resetForTests(): void {
+    this.stopDevReloadWatcher();
+    this.unregisters.clear();
+    this.deactivateFns.clear();
+    this.reloadTokens.clear();
+    this.entryHashes.clear();
+    this.activating.clear();
+    this.initPromise = null;
+  }
+
+  /**
+   * Dev-mode hot reload: poll URL plugin entry files; when the content hash
+   * changes, reload the plugin without a full page refresh.
+   */
+  startDevReloadWatcher(intervalMs = 3000): void {
+    if (this.devWatcher) return;
+    this.devWatcher = setInterval(() => {
+      void this.pollForChanges();
+    }, intervalMs);
+  }
+
+  stopDevReloadWatcher(): void {
+    if (this.devWatcher) {
+      clearInterval(this.devWatcher);
+      this.devWatcher = null;
+    }
+  }
+
+  async uninstall(id: string): Promise<void> {
+    const registry = usePluginRegistry.getState();
+    const record = registry.records[id];
+    if (!record) return;
+    await this.deactivate(id);
+    // Server-served plugins (unpacked into public/plugins by the upload API)
+    // are removed via the dashboard API. URL plugins are dropped from the
+    // persisted manifest URL list.
+    const manifestUrl = record.source.manifestUrl;
+    const serverPlugin =
+      record.source.kind === 'url' && manifestUrl
+        ? manifestUrl.match(/\/plugins\/([^/]+)\/plugin\.json$/)
+        : null;
+    if (serverPlugin) {
+      try {
+        const res = await atFetch(
+          apiUrl(
+            `/api/dashboard/plugins/${encodeURIComponent(serverPlugin[1]!)}`,
+          ),
+          { method: 'DELETE', credentials: 'same-origin' },
+        );
+        if (!res.ok) {
+          console.warn(
+            `[plugins] 删除插件包 ${serverPlugin[1]} 失败: HTTP ${res.status}`,
+          );
+        }
+      } catch (error) {
+        console.warn(`[plugins] 删除插件包 ${serverPlugin[1]} 失败:`, error);
+      }
+    } else if (manifestUrl) {
+      registry.removeInstalledUrl(manifestUrl);
+    }
+    registry.removeRecord(id);
+    purgePluginState(id);
+    this.reloadTokens.delete(id);
+    this.entryHashes.delete(id);
+  }
+
+  private async activateEnabled(): Promise<void> {
+    const { records, disabledIds } = usePluginRegistry.getState();
+    await Promise.allSettled(
+      Object.values(records)
+        .filter((r) => !disabledIds.includes(r.manifest.id))
+        .map((r) => this.activate(r.manifest.id)),
+    );
+  }
+
+  private cleanupContributions(id: string): void {
+    const fns = this.unregisters.get(id) ?? [];
+    for (const fn of [...fns].toReversed()) {
+      try {
+        fn();
+      } catch (error) {
+        console.warn(`[plugins] 插件 ${id} 注销扩展项出错:`, error);
+      }
+    }
+    this.unregisters.delete(id);
+    useExtensionStore.getState().removePlugin(id);
+  }
+
+  private async discoverServerPlugins(): Promise<void> {
+    try {
+      const res = await atFetch(apiUrl('/api/dashboard/plugins'), {
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+      const index = (await res.json()) as ServerPluginIndex;
+      if (!index || !Array.isArray(index.plugins)) return;
+      await Promise.allSettled(
+        index.plugins
+          .filter((p) => typeof p?.manifestUrl === 'string')
+          .map((p) => this.installFromUrl(p.manifestUrl, { persist: false })),
+      );
+    } catch {
+      // Server plugin index is optional; ignore failures.
+    }
+  }
+
+  private async doInit(): Promise<void> {
+    installPluginHost();
+
+    // 1. Bundled plugins compiled into the Dashboard.
+    for (const source of getBundledPlugins()) {
+      const record = makePluginRecord(source.manifest, {
+        kind: 'bundled',
+        load: source.load as () => Promise<PluginModule>,
+      });
+      usePluginRegistry.getState().upsertRecord(record);
+    }
+
+    // 2. User-installed URL plugins (persisted manifest URLs).
+    const { installedUrls } = usePluginRegistry.getState();
+    await Promise.allSettled(
+      installedUrls.map((url) => this.installFromUrl(url, { persist: false })),
+    );
+
+    // 3. Plugins served from the Dashboard's own public/ directory.
+    await this.discoverServerPlugins();
+
+    // 4. Dev-mode manifest URLs from the environment (scaffold CLI workflow).
+    const devUrls = (process.env.NEXT_PUBLIC_PLUGIN_DEV_URLS || '')
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+    await Promise.allSettled(
+      devUrls.map((url) => this.installFromUrl(url, { persist: false })),
+    );
+
+    // 5. Activate everything the user has not disabled.
+    await this.activateEnabled();
+
+    usePluginRegistry.getState().setReady(true);
+
+    if (process.env.NODE_ENV === 'development') {
+      this.startDevReloadWatcher();
+    }
+  }
+
+  private async loadModule(record: PluginRecord): Promise<PluginModule> {
+    if (record.source.kind === 'bundled') {
+      if (!record.source.load)
+        throw new Error(`插件 ${record.manifest.id}: bundled 来源缺少 load`);
+      return await record.source.load();
+    }
+    if (!record.source.manifestUrl) {
+      throw new Error(`插件 ${record.manifest.id}: url 来源缺少 manifestUrl`);
+    }
+    const token = this.reloadTokens.get(record.manifest.id);
+    return await loadUrlPluginModule(
+      record.source.manifestUrl,
+      record.manifest.entry.dashboard!,
+      token,
+    );
+  }
+
+  private async pollForChanges(): Promise<void> {
+    const { records } = usePluginRegistry.getState();
+    await Promise.allSettled(
+      Object.values(records)
+        .filter(
+          (r) =>
+            r.source.kind === 'url' &&
+            r.source.manifestUrl &&
+            r.status !== 'error',
+        )
+        .map(async (record) => {
+          const entryUrl = resolveEntryUrl(
+            record.source.manifestUrl!,
+            record.manifest.entry.dashboard!,
+          );
+          const res = await atFetch(entryUrl, { cache: 'no-store' });
+          if (!res.ok) return;
+          const text = await res.text();
+          const digest = hashString(text);
+          const previous = this.entryHashes.get(record.manifest.id);
+          this.entryHashes.set(record.manifest.id, digest);
+          if (previous && previous !== digest) {
+            console.warn(
+              `[plugins] 检测到插件 ${record.manifest.id} 更新,自动热重载`,
+            );
+            await this.reload(record.manifest.id);
+          }
+        }),
+    );
+  }
+}
+
+export const pluginManager = new PluginManager();
+
+/** Convenience hook-style accessor for components. */
+export function getPluginManager(): PluginManager {
+  return pluginManager;
+}

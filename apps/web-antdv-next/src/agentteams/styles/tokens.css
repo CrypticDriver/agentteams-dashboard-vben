@@ -1,0 +1,82 @@
+/*
+ * AgentTeams 自己的设计变量（宿主主题没有的那部分），取值照原版 `app/globals.css`。
+ *
+ * 变量挂在 `:root` / `.dark` / `.high-contrast` 上而不是 `.at-root` 上：弹层被传送到
+ * body 下，不在页面的 `.at-root` 里面，变量挂在根上两边都能取到。这些名字宿主都
+ * 没有定义，不会改到宿主的样子。
+ *
+ * 取值形式有两种，写原始 `var(--x)` 时要分清：
+ * - 这里定义的变量是完整颜色，直接 `var(--status-done)`；
+ * - 宿主的基础 token（--background / --card / --primary / --border …）是 HSL 三元组，
+ *   要写 `hsl(var(--card))`。
+ *
+ * 原版 `.warm` 调色板和 `.high-contrast` 里对基础 token 的覆盖没有搬：基础调色板
+ * 归宿主主题管。
+ */
+:root {
+  --chart-1: oklch(64.6% 0.222 41.116deg);
+  --chart-2: oklch(60% 0.118 184.704deg);
+  --chart-3: oklch(39.8% 0.07 227.392deg);
+  --chart-4: oklch(82.8% 0.189 84.429deg);
+  --chart-5: oklch(76.9% 0.188 70.08deg);
+
+  /* 原版侧栏色与对应的基础色同值，这里直接跟随宿主主题。 */
+  --sidebar-foreground: hsl(var(--foreground));
+  --sidebar-primary: hsl(var(--primary));
+  --sidebar-primary-foreground: hsl(var(--primary-foreground));
+  --sidebar-accent: hsl(var(--accent));
+  --sidebar-accent-foreground: hsl(var(--accent-foreground));
+  --sidebar-border: hsl(var(--border));
+  --sidebar-ring: hsl(var(--ring));
+
+  /* 语义状态色·亮色。文本直接落在白底 / --card 上，按 ≥4.5:1 取亮度（oklch L 取
+     0.45–0.50，换算对比度约 4.6–5.2:1）；徽章底色是同一色的 15% 淡染，只会更高。 */
+  --status-running: oklch(49% 0.11 185deg);
+  --status-waiting: oklch(47% 0.11 68deg);
+  --status-blocked: oklch(47% 0.14 42deg);
+  --status-done: oklch(46% 0.14 152deg);
+  --status-failed: oklch(47% 0.19 26deg);
+  --status-info: oklch(46% 0.15 255deg);
+  --elevation-card:
+    0 1px 2px oklch(0% 0 0deg / 6%), 0 10px 30px -18px oklch(0% 0 0deg / 28%);
+
+  /* 毛玻璃卡片底：--card 的部分透明，跟着主题走，所以只定一次。 */
+  --card-glass: color-mix(in oklab, hsl(var(--card)) 72%, transparent);
+}
+
+.dark {
+  --chart-1: oklch(48.8% 0.243 264.376deg);
+  --chart-2: oklch(69.6% 0.17 162.48deg);
+  --chart-3: oklch(76.9% 0.188 70.08deg);
+  --chart-4: oklch(62.7% 0.265 303.9deg);
+  --chart-5: oklch(64.5% 0.246 16.439deg);
+
+  /* 语义状态色·深色：落在深色卡片上，亮度抬到 0.72–0.85。 */
+  --status-running: oklch(80% 0.11 185deg);
+  --status-waiting: oklch(85% 0.13 80deg);
+  --status-blocked: oklch(80% 0.15 45deg);
+  --status-done: oklch(81% 0.15 152deg);
+  --status-failed: oklch(72% 0.19 22deg);
+  --status-info: oklch(79% 0.13 250deg);
+  --elevation-card:
+    0 1px 2px oklch(0% 0 0deg / 45%), 0 12px 32px -20px oklch(0% 0 0deg / 65%);
+}
+
+/*
+ * High-contrast theme (built-in). Stacks on top of `.dark`.
+ * 语义状态色·高对比度：在黑底上全部取高亮度实色（最差的一档也 ≥7:1）。
+ */
+.high-contrast {
+  --chart-1: #ffd60a;
+  --chart-2: #00e5ff;
+  --chart-3: #7cff6b;
+  --chart-4: #ff9f43;
+  --chart-5: #ff6bcb;
+  --status-running: #00e5ff;
+  --status-waiting: #ffd60a;
+  --status-blocked: #ff9f43;
+  --status-done: #7cff6b;
+  --status-failed: #ff6b6b;
+  --status-info: #7cc4ff;
+  --elevation-card: 0 0 0 1px #fff;
+}

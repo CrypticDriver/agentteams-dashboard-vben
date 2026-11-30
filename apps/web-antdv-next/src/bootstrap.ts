@@ -59,6 +59,10 @@ async function bootstrap(namespace: string) {
   // 配置路由及路由守卫
   app.use(router);
 
+  // AgentTeams 模块：vue-query、请求层、section↔路由桥（只做注册，不发请求）
+  const { installAgentTeams } = await import('#/agentteams/core/query-client');
+  installAgentTeams(app, { router });
+
   // formCreate
   setupFormCreate(app);
 

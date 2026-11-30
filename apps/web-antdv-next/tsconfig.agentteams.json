@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/agentteams/**/*.ts",
+    "src/agentteams/**/*.tsx",
+    "src/agentteams/**/*.vue",
+    "src/views/agentteams/**/*.vue",
+    "src/router/routes/modules/agentteams.ts"
+  ]
+}

@@ -18,6 +18,9 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       '**/e2e/**',
+      // AgentTeams 模块自带 vitest 配置（别名 + jsdom），见 apps/web-antdv-next/vitest.config.ts
+      'apps/web-antdv-next/src/agentteams/**',
+      'apps/agentteams-*/**',
       '**/dist/**',
       '**/.{idea,git,cache,output,temp}/**',
       '**/node_modules/**',

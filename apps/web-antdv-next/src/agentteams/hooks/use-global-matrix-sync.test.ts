@@ -1,0 +1,709 @@
+import type { HitlConfirmation } from '@/lib/hitl-inbox';
+import type {
+  MatrixEvent,
+  MatrixJoinedRoom,
+  MatrixRoomStateEvent,
+  MatrixSyncResponse,
+} from '@/lib/matrix-api';
+
+import { nextTick } from 'vue';
+
+import { useHitlInboxStore } from '@/lib/hitl-inbox';
+import { matrixApi } from '@/lib/matrix-api';
+import { useMatrixStore } from '@/lib/matrix-store';
+import {
+  consumeBufferedEvents,
+  resetSyncBufferForTests,
+} from '@/lib/matrix-sync-buffer';
+import { useTaskStore } from '@/lib/task-store';
+import { QueryClient } from '@tanstack/vue-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { cleanup, renderComposable } from './test-utils';
+import { useGlobalMatrixSync } from './use-global-matrix-sync';
+import {
+  useReceiptStore,
+  useRoomMetaStore,
+  useTypingStore,
+} from './use-matrix';
+
+vi.mock('@/lib/matrix-api', async () => {
+  const actual =
+    await vi.importActual<typeof import('@/lib/matrix-api')>(
+      '@/lib/matrix-api',
+    );
+  return {
+    ...actual,
+    matrixApi: {
+      ...actual.matrixApi,
+      sync: vi.fn(),
+      getJoinedRooms: vi.fn(),
+      getRoomMessages: vi.fn(),
+      getRoomState: vi.fn(),
+    },
+  };
+});
+
+/** Fresh QueryClient with retries disabled so poll errors surface immediately. */
+function getQueryClientMock(): QueryClient {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+}
+
+/** Seed the React Query cache for a room's message pages. */
+function setRoomCache(
+  queryClient: QueryClient,
+  roomId: string,
+  chunk: MatrixEvent[],
+): void {
+  queryClient.setQueryData(['matrix-messages', roomId], {
+    pages: [{ chunk }],
+    pageParams: [undefined],
+  });
+}
+
+/** Reset all relevant stores + timers so each test starts clean. */
+function resetStores() {
+  useMatrixStore.setState({
+    homeserver: 'https://matrix.test',
+    accessToken: 'tok',
+    userId: '@user:test',
+    deviceId: 'dev',
+    isLoggedIn: true,
+    isLoggingIn: false,
+    loginError: null,
+    syncToken: null,
+    isSyncing: false,
+    syncGeneration: 0,
+  });
+  useRoomMetaStore.setState({ meta: {}, activeRoomId: null });
+  useReceiptStore.setState({ receipts: {} });
+  useTypingStore.setState({ typingUsers: {}, expiryMap: {} });
+  useTaskStore.setState({ tasks: {} });
+  useHitlInboxStore.setState({
+    confirmations: {},
+    pendingChatRoomId: null,
+    pendingProjectKey: null,
+  });
+}
+
+const msgEvent = (
+  eventId: string,
+  ts: number,
+  extra: Record<string, unknown> = {},
+): MatrixEvent => ({
+  event_id: eventId,
+  sender: '@agent:test',
+  type: 'm.room.message',
+  origin_server_ts: ts,
+  content: { msgtype: 'm.text', body: `msg ${eventId}`, ...extra },
+});
+
+const syncWith = (
+  rooms: Record<string, MatrixJoinedRoom>,
+): MatrixSyncResponse => ({
+  next_batch: 'batch-1',
+  rooms: { join: rooms },
+});
+
+/** Base joined-room shape; tests may override timeline/state/ephemeral. */
+const joinedRoom = (
+  overrides: Partial<MatrixJoinedRoom> = {},
+): MatrixJoinedRoom => ({
+  timeline: { events: [], limited: false, prev_batch: 'p' },
+  state: { events: [] },
+  summary: { joined_member_count: 0, invited_member_count: 0 },
+  ...overrides,
+});
+
+describe('useGlobalMatrixSync', () => {
+  it('refreshes resource projections on a new join, without refreshing on every message', async () => {
+    vi.useFakeTimers();
+    resetStores();
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({ '!new:test': joinedRoom({}) }),
+    );
+    const queryClient = getQueryClientMock();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+    await vi.advanceTimersByTimeAsync(600);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['agentteams-teams'] });
+    const count = invalidate.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(invalidate.mock.calls.length).toBe(count);
+    unmount();
+  });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetStores();
+    resetSyncBufferForTests();
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockReset();
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: [],
+    });
+    (matrixApi.getRoomState as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('writes room meta (lastMessageTs + unread counts) for every joined room', async () => {
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$e1', 1000)],
+            limited: false,
+            prev_batch: 'p',
+          },
+          unread_notifications: { highlight_count: 0, notification_count: 2 },
+        }),
+        '!r2:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$e2', 2000)],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+
+    const meta = useRoomMetaStore.getState().meta;
+    expect(meta['!r1:test']?.lastMessageTs).toBe(1000);
+    expect(meta['!r1:test']?.lastMessagePreview).toBe('msg $e1');
+    expect(meta['!r1:test']?.unreadCount).toBe(2);
+    expect(meta['!r2:test']?.lastMessageTs).toBe(2000);
+    expect(meta['!r2:test']?.lastMessagePreview).toBe('msg $e2');
+
+    unmount();
+  });
+
+  it('parses m.receipt ephemeral events into the receipt store for any room', async () => {
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom({
+          ephemeral: {
+            events: [
+              {
+                type: 'm.receipt',
+                content: {
+                  '$evt:test': { 'm.read': { '@alice:test': { ts: 555 } } },
+                },
+              } as unknown as MatrixEvent,
+            ],
+          },
+        }),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+
+    const receipts = useReceiptStore.getState().receipts['!r1:test'];
+    expect(receipts?.['@alice:test']).toEqual({
+      eventId: '$evt:test',
+      ts: 555,
+    });
+
+    unmount();
+  });
+
+  it('parses m.typing ephemeral events into the typing store for any room', async () => {
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom({
+          ephemeral: {
+            events: [
+              {
+                type: 'm.typing',
+                content: { user_ids: ['@bob:test'] },
+              } as unknown as MatrixEvent,
+            ],
+          },
+        }),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+
+    const users = useTypingStore.getState().typingUsers['!r1:test'];
+    expect(users).toEqual([{ userId: '@bob:test', displayName: 'bob' }]);
+
+    unmount();
+  });
+
+  it('deduplicates workflow events into the task store (same event ingested once)', async () => {
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom({
+          timeline: {
+            events: [
+              msgEvent('$wf1', 1000, {
+                'agentteams.workflow': {
+                  runId: 'run-1',
+                  title: 'T',
+                  status: 'running',
+                },
+              }),
+            ],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    // First poll ingests the workflow event.
+    await vi.advanceTimersByTimeAsync(600);
+    expect(useTaskStore.getState().tasks['run-1']).toBeDefined();
+    expect(Object.keys(useTaskStore.getState().tasks)).toHaveLength(1);
+
+    // A second poll returning the same event must not create a duplicate task.
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(Object.keys(useTaskStore.getState().tasks)).toHaveLength(1);
+
+    unmount();
+  });
+
+  it('merges timeline events into every cached room (buffers uncached rooms)', async () => {
+    useRoomMetaStore.getState().setActiveRoomId('!r1:test');
+    // Buffer replay TTL-filters events older than 10min — use now-relative
+    // timestamps so the buffered event survives.
+    const now = Date.now();
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$new1', now - 3000)],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+        '!r2:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$new2', now - 2000)],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+        // No cache seeded for !r3:test — its event must land in the buffer,
+        // not be dropped.
+        '!r3:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$new3', now - 1000)],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    setRoomCache(queryClient, '!r1:test', []);
+    setRoomCache(queryClient, '!r2:test', []);
+
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+
+    const r1 = queryClient.getQueryData(['matrix-messages', '!r1:test']) as {
+      pages: Array<{ chunk: MatrixEvent[] }>;
+    };
+    const r2 = queryClient.getQueryData(['matrix-messages', '!r2:test']) as {
+      pages: Array<{ chunk: MatrixEvent[] }>;
+    };
+    expect(r1.pages[0]!.chunk.map((e) => e.event_id)).toContain('$new1');
+    // Element-style realtime: a non-active room WITH a cache merges too —
+    // no 10s polling needed to see new messages in background rooms.
+    expect(r2.pages[0]!.chunk.map((e) => e.event_id)).toContain('$new2');
+    // Uncached room: event buffered for replay on open, drained once.
+    expect(consumeBufferedEvents('!r3:test').map((e) => e.event_id)).toContain(
+      '$new3',
+    );
+    expect(consumeBufferedEvents('!r3:test')).toEqual([]);
+
+    unmount();
+  });
+
+  it('stops polling after logout (sync generation invalidated)', async () => {
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom(),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+    const callsAfterFirst = (matrixApi.sync as ReturnType<typeof vi.fn>).mock
+      .calls.length;
+    expect(callsAfterFirst).toBeGreaterThanOrEqual(1);
+
+    // Logout bumps the generation; the next tick must not fire another sync.
+    useMatrixStore.getState().logout();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((matrixApi.sync as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+      callsAfterFirst,
+    );
+
+    unmount();
+  });
+
+  it('keeps using the same sync token across polls (no reset on room switch)', async () => {
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom(),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+    // Switch room: the loop must NOT restart; the same sync fn receives `since` = batch-1.
+    useRoomMetaStore.getState().setActiveRoomId('!r2:test');
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(1100);
+
+    const calls = (matrixApi.sync as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    const since = (calls.at(-1) as [string, string, string | undefined])[2];
+    expect(since).toBe('batch-1');
+
+    unmount();
+  });
+
+  it('ingests Tool Guard confirmation events into the HITL inbox', async () => {
+    const body = `⏳ Waiting for approval / 等待审批
+
+Tool / 工具: execute_shell_command
+Triggered by / 触发来源: Tool Guard / 工具护栏
+Parameters / 参数:
+{ "command": "ls" }
+
+💡 Triggered by tool guardrails
+Type /approve to approve, or send any message to deny.`;
+
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!r1:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$hitl1', 1000, { body })],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    await vi.advanceTimersByTimeAsync(600);
+
+    const items: HitlConfirmation[] = Object.values(
+      useHitlInboxStore.getState().confirmations,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.toolName).toBe('execute_shell_command');
+    expect(items[0]?.roomId).toBe('!r1:test');
+
+    unmount();
+  });
+
+  it('keeps polling in a remounted effect while the previous long-poll is in flight (FUNC-01)', async () => {
+    // First poll hangs like a 25s long-poll; the old effect stays "busy".
+    let resolveFirst!: (_v: MatrixSyncResponse) => void;
+    const firstLongPoll = new Promise<MatrixSyncResponse>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const syncMock = matrixApi.sync as ReturnType<typeof vi.fn>;
+    syncMock.mockImplementationOnce(() => firstLongPoll);
+    syncMock.mockResolvedValue(syncWith({ '!r1:test': joinedRoom() }));
+
+    const queryClient = getQueryClientMock();
+    const first = renderComposable(() => useGlobalMatrixSync(), queryClient);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(syncMock.mock.calls.length).toBe(1); // first poll stuck in flight
+
+    // Remount: StrictMode/error-boundary style re-creation. The previous
+    // request is still pending, but the new effect must start its own loop
+    // instead of waiting forever on a component-level busy flag.
+    first.unmount();
+    const queryClient2 = getQueryClientMock();
+    const second = renderComposable(() => useGlobalMatrixSync(), queryClient2);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(syncMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+    // Drain the orphaned first-generation request, then confirm the new
+    // loop keeps polling (the chain did not die with the old effect).
+    resolveFirst(syncWith({ '!r1:test': joinedRoom() }));
+    await vi.advanceTimersByTimeAsync(2000);
+    const callsAfterDrain = syncMock.mock.calls.length;
+    expect(callsAfterDrain).toBeGreaterThanOrEqual(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(syncMock.mock.calls.length).toBeGreaterThan(callsAfterDrain);
+
+    second.unmount();
+  });
+
+  it('ingests HITL confirmations from historical message load (loadHistorical)', async () => {
+    const body = `⏳ Waiting for approval / 等待审批
+Tool / 工具: execute_shell_command
+Triggered by / 触发来源: Tool Guard / 工具护栏
+Parameters / 参数:
+{ "command": "ls" }
+
+💡 Triggered by tool guardrails
+Type /approve to approve, or send any message to deny.`;
+
+    // loadHistorical calls getJoinedRooms then getRoomMessages per room.
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: ['!hist:test'],
+    });
+    (matrixApi.getRoomMessages as ReturnType<typeof vi.fn>).mockResolvedValue({
+      chunk: [msgEvent('$hist-hitl', 5000, { body })],
+      start: 's',
+      end: 'e',
+    });
+    // sync mock must still resolve so the component mounts without error.
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!hist:test': joinedRoom(),
+      }),
+    );
+
+    const queryClient = getQueryClientMock();
+    const { unmount } = renderComposable(
+      () => useGlobalMatrixSync(),
+      queryClient,
+    );
+
+    // loadHistorical runs immediately on mount and returns a promise.
+    // allow the fire-and-forget loadHistorical to settle
+    await vi.waitUntil(
+      () =>
+        Object.values(useHitlInboxStore.getState().confirmations).length > 0,
+      { timeout: 1000 },
+    );
+    const items: HitlConfirmation[] = Object.values(
+      useHitlInboxStore.getState().confirmations,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.toolName).toBe('execute_shell_command');
+    expect(items[0]?.roomId).toBe('!hist:test');
+
+    unmount();
+  });
+});
+
+describe('useGlobalMatrixSync — room name / member count backfill', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetStores();
+    resetSyncBufferForTests();
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockReset();
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockReset();
+    (matrixApi.getRoomMessages as ReturnType<typeof vi.fn>).mockResolvedValue({
+      chunk: [],
+      start: 's',
+      end: 'e',
+    });
+    (matrixApi.getRoomState as ReturnType<typeof vi.fn>)
+      .mockReset()
+      .mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  /** Render + let the mount-time sweep and the first poll settle. */
+  async function mountAndSettle() {
+    const queryClient = getQueryClientMock();
+    const hook = renderComposable(() => useGlobalMatrixSync(), queryClient);
+    await vi.advanceTimersByTimeAsync(2000);
+    return hook;
+  }
+
+  it('probes every joined room, with no 80-room cap', async () => {
+    const ids = Array.from({ length: 85 }, (_, i) => `!r${i}:test`);
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: ids,
+    });
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({}),
+    );
+
+    const { unmount } = await mountAndSettle();
+
+    const probed = (
+      matrixApi.getRoomState as ReturnType<typeof vi.fn>
+    ).mock.calls.map((c) => c[2]);
+    expect(probed).toHaveLength(85);
+    for (const id of ids) expect(probed).toContain(id);
+
+    unmount();
+  });
+
+  it('skips rooms that already carry roomName + memberCount', async () => {
+    useRoomMetaStore
+      .getState()
+      .setRoomMeta('!known:test', { roomName: 'Known room', memberCount: 4 });
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: ['!known:test', '!missing:test'],
+    });
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({}),
+    );
+
+    const { unmount } = await mountAndSettle();
+
+    const probed = (
+      matrixApi.getRoomState as ReturnType<typeof vi.fn>
+    ).mock.calls.map((c) => c[2]);
+    expect(probed).toEqual(['!missing:test']);
+
+    unmount();
+  });
+
+  it('stores m.room.name and the joined member count from the probe', async () => {
+    const state: MatrixRoomStateEvent[] = [
+      {
+        type: 'm.room.name',
+        state_key: '',
+        content: { name: '  Manager: default  ' },
+      },
+      {
+        type: 'm.room.member',
+        state_key: '@a:test',
+        content: { membership: 'join' },
+      },
+      {
+        type: 'm.room.member',
+        state_key: '@b:test',
+        content: { membership: 'join' },
+      },
+      {
+        type: 'm.room.member',
+        state_key: '@c:test',
+        content: { membership: 'leave' },
+      },
+      { type: 'm.topic', state_key: '', content: { topic: 'x' } },
+    ];
+    (matrixApi.getRoomState as ReturnType<typeof vi.fn>).mockResolvedValue(
+      state,
+    );
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: ['!sv0d:test'],
+    });
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({}),
+    );
+
+    const { unmount } = await mountAndSettle();
+
+    const meta = useRoomMetaStore.getState().meta['!sv0d:test'];
+    expect(meta?.roomName).toBe('Manager: default');
+    expect(meta?.memberCount).toBe(2);
+
+    unmount();
+  });
+
+  it('backfills a room that only appears in /sync (joined mid-session) and never re-probes it', async () => {
+    // Sweep sees nothing — the room was created/joined afterwards.
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: [],
+    });
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({ '!late:test': joinedRoom() }),
+    );
+
+    const { unmount } = await mountAndSettle();
+
+    const probed = (
+      matrixApi.getRoomState as ReturnType<typeof vi.fn>
+    ).mock.calls.map((c) => c[2]);
+    expect(probed.filter((r) => r === '!late:test')).toHaveLength(1);
+
+    unmount();
+  });
+
+  it('probes rooms that /sync leaves without a state name (quiet rooms)', async () => {
+    // The initial sync carries only the message timeline; no m.room.name and
+    // no member summary — the probe must fill both.
+    (matrixApi.getJoinedRooms as ReturnType<typeof vi.fn>).mockResolvedValue({
+      joined_rooms: ['!quiet:test'],
+    });
+    (matrixApi.sync as ReturnType<typeof vi.fn>).mockResolvedValue(
+      syncWith({
+        '!quiet:test': joinedRoom({
+          timeline: {
+            events: [msgEvent('$q1', 1000)],
+            limited: false,
+            prev_batch: 'p',
+          },
+        }),
+      }),
+    );
+
+    const { unmount } = await mountAndSettle();
+
+    const probed = (
+      matrixApi.getRoomState as ReturnType<typeof vi.fn>
+    ).mock.calls.map((c) => c[2]);
+    expect(probed).toContain('!quiet:test');
+    // lastMessageTs from the timeline still lands even though the probe fills the rest.
+    expect(useRoomMetaStore.getState().meta['!quiet:test']?.lastMessageTs).toBe(
+      1000,
+    );
+
+    unmount();
+  });
+});

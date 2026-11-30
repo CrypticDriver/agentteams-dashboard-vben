@@ -5,7 +5,11 @@ import { preferences } from '@vben/preferences';
 
 import { $t } from '#/locales';
 
-const BasicLayout = () => import('#/layouts/basic.vue');
+// AgentTeams 独立运行模式（VITE_AT_STANDALONE=true）：外层布局换成不调用宿主接口的精简布局
+const BasicLayout =
+  import.meta.env.VITE_AT_STANDALONE === 'true'
+    ? () => import('#/agentteams/shell/standalone-layout.vue')
+    : () => import('#/layouts/basic.vue');
 const AuthPageLayout = () => import('#/layouts/auth.vue');
 /** 全局404页面 */
 const fallbackNotFoundRoute: RouteRecordRaw = {

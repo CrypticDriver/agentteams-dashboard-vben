@@ -1,0 +1,114 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { validateAiRoutePayload, validateModelMappings } from './higress-api';
+
+const nonBlankString = fc
+  .string({ minLength: 1, maxLength: 24 })
+  .filter((value) => value.trim().length > 0);
+const exactMappingKey = nonBlankString.filter(
+  (value) => !value.includes('*') && !value.startsWith('~'),
+);
+
+// Re-run count is a small multiple of the property space: 25 runs is enough
+// to cover the dedup branches (single, repeated) and the weight partition
+// boundaries, while keeping the cumulative cost of this file well under
+// 100ms. fast-check itself reports the minimum counter-example on failure
+// so we don't need 100 runs to be useful.
+const PROPERTY_RUNS = 25;
+const PROPERTY_SEED = 0x41_47_54_54; // 'AGTT' — stable across CI and local
+
+describe('higress validation properties', () => {
+  it('rejects every duplicate exact model mapping key', () => {
+    fc.assert(
+      fc.property(exactMappingKey, nonBlankString, (pattern, firstTarget) => {
+        const errors = validateModelMappings([
+          { pattern, targetModel: firstTarget },
+          { pattern, targetModel: 'replacement-model' },
+        ]);
+
+        expect(errors).toContain(`模型映射包含重复精确键: ${pattern.trim()}`);
+      }),
+      { numRuns: PROPERTY_RUNS, seed: PROPERTY_SEED },
+    );
+  });
+
+  it('accepts every valid two-upstream weight partition and rejects other sums', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 100 }), (weight) => {
+        const errors = validateAiRoutePayload({
+          name: 'team-chat',
+          pathPredicate: {
+            matchType: 'PRE',
+            matchValue: '/v1/chat/completions',
+          },
+          upstreams: [
+            { provider: 'primary', weight },
+            { provider: 'secondary', weight: 100 - weight },
+          ],
+        });
+
+        expect(errors).not.toContain('多个上游的权重总和必须为 100');
+      }),
+      { numRuns: PROPERTY_RUNS, seed: PROPERTY_SEED },
+    );
+
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 100 }),
+        fc.integer({ min: 0, max: 100 }),
+        (firstWeight, secondWeight) => {
+          fc.pre(firstWeight + secondWeight !== 100);
+          const errors = validateAiRoutePayload({
+            name: 'team-chat',
+            pathPredicate: {
+              matchType: 'PRE',
+              matchValue: '/v1/chat/completions',
+            },
+            upstreams: [
+              { provider: 'primary', weight: firstWeight },
+              { provider: 'secondary', weight: secondWeight },
+            ],
+          });
+
+          expect(errors).toContain('多个上游的权重总和必须为 100');
+        },
+      ),
+      { numRuns: PROPERTY_RUNS, seed: PROPERTY_SEED },
+    );
+  });
+
+  it('requires credentials whenever route authentication is enabled', () => {
+    fc.assert(
+      fc.property(
+        fc.array(nonBlankString, { minLength: 1, maxLength: 4 }),
+        (credentialTypes) => {
+          const errors = validateAiRoutePayload({
+            name: 'team-chat',
+            pathPredicate: {
+              matchType: 'PRE',
+              matchValue: '/v1/chat/completions',
+            },
+            upstreams: [{ provider: 'primary', weight: 100 }],
+            authConfig: {
+              enabled: true,
+              allowedCredentialTypes: credentialTypes,
+            },
+          });
+
+          expect(errors).not.toContain('启用路由认证时至少需要一种凭据类型');
+        },
+      ),
+      { numRuns: PROPERTY_RUNS, seed: PROPERTY_SEED },
+    );
+
+    expect(
+      validateAiRoutePayload({
+        name: 'team-chat',
+        pathPredicate: { matchType: 'PRE', matchValue: '/v1/chat/completions' },
+        upstreams: [{ provider: 'primary', weight: 100 }],
+        authConfig: { enabled: true, allowedCredentialTypes: [] },
+      }),
+    ).toContain('启用路由认证时至少需要一种凭据类型');
+  });
+});

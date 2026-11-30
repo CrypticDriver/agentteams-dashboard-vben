@@ -1,0 +1,21 @@
+/*
+ * 所有传送到 body 的弹层根节点共用的排版基线。
+ *
+ * 非 @layer：antd 的 cssinjs 样式不在任何 layer 里（且会给弹层根节点写 14px 字号、
+ * 自己的行高与文字色），放进 layer 的规则压不住它。基线取原版 dashboard 的全局值
+ * （Tailwind preflight：1rem / 1.5，body 的 text-foreground）。
+ */
+.at-ui-popup.at-root {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: hsl(var(--foreground));
+}
+
+/*
+ * antd 的 Tooltip / Popover / Dropdown 给弹层的过渡写死了 1s 时长（靠自带动画的
+ * fill-mode 撑住）。我们不用它的动画（motion 名换成 at-ui-motion，没有对应的关键帧），
+ * 所以离场一开始就直接隐藏，否则空壳和箭头会多留 1 秒。
+ */
+.at-ui-popup.at-ui-motion-leave {
+  display: none !important;
+}

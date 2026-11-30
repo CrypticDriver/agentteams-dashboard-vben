@@ -1,0 +1,450 @@
+/*
+ * 原版 `app/globals.css` 里的自定义类，全部限定在 `.at-root` 作用域内：页面根节点
+ * （`shell/at-page.vue`）和传送到 body 的弹层根节点（`components/ui` 的弹层都带
+ * `at-root` 类）都算在内，宿主其它页面不受影响。
+ *
+ * 规则不放进 @layer（原版也没放），优先级高于 Tailwind 工具类，与原版一致。
+ * 动画名是全局的，保持原名（宿主没有同名动画）。
+ *
+ * 原版的 `* { border-border outline-ring/50 }` 宿主的 base 层已经全局设了同一条，
+ * 这里不重复。
+ */
+
+/* 原版页面的排版基线（Tailwind preflight：1rem / 1.5，body 的 text-foreground）；
+   宿主 html 的行高是 1.15。 */
+.at-root {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: hsl(var(--foreground));
+}
+
+/* 页面根：占满宿主布局的内容区（原版是 h-dvh）。 */
+.at-root.at-page {
+  height: var(--vben-content-height, 100dvh);
+}
+
+/* 原版用 framer-motion 做的切页淡入（opacity 0→1、y 8→0、0.2s）。 */
+@keyframes at-section-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.at-root .at-section-enter {
+  animation: at-section-enter 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .at-root .at-section-enter {
+    animation: none;
+  }
+}
+
+.high-contrast .at-root *:focus-visible,
+.at-root.high-contrast *:focus-visible {
+  outline: 3px solid #ffd60a;
+  outline-offset: 2px;
+}
+
+/*
+ * 卡片质感：只从语义 token 取值：底 = --card-glass（--card 的透射），边 = --border，
+ * 影 = --elevation-card。新代码请用 `<Card variant="glass" />`（同一套值）。
+ */
+.at-root .glass-card {
+  color: hsl(var(--card-foreground));
+  background: var(--card-glass);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  box-shadow: var(--elevation-card);
+  backdrop-filter: blur(12px);
+}
+
+.at-root .glass {
+  background: color-mix(in oklab, hsl(var(--card)) 55%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.at-root .hover-lift {
+  transition:
+    transform 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.at-root .hover-lift:hover {
+  box-shadow: var(--elevation-card);
+  transform: translateY(-2px);
+}
+
+/* 设了「减少动效」的人不该被这张卡抬起来推一把；抬起只是提示可点，去掉它不影响
+   任何信息。 */
+@media (prefers-reduced-motion: reduce) {
+  .at-root .hover-lift {
+    transition: none;
+  }
+
+  .at-root .hover-lift:hover {
+    transform: none;
+  }
+}
+
+.at-root .custom-scrollbar::-webkit-scrollbar,
+.at-root.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.at-root .custom-scrollbar::-webkit-scrollbar-track,
+.at-root.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.at-root .custom-scrollbar::-webkit-scrollbar-thumb,
+.at-root.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 20%);
+  border-radius: 9999px;
+}
+
+.at-root .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+.at-root.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 40%);
+}
+
+/* Pulsing Status Dots */
+@keyframes pulse-green {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 40%);
+    opacity: 1;
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgb(16 185 129 / 0%);
+    opacity: 0.8;
+  }
+}
+
+@keyframes pulse-amber {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(245 158 11 / 40%);
+    opacity: 1;
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgb(245 158 11 / 0%);
+    opacity: 0.8;
+  }
+}
+
+@keyframes pulse-red {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 40%);
+    opacity: 1;
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgb(239 68 68 / 0%);
+    opacity: 0.8;
+  }
+}
+
+.at-root .status-dot-green {
+  animation: pulse-green 2s infinite;
+}
+
+.at-root .status-dot-amber {
+  animation: pulse-amber 2s infinite;
+}
+
+.at-root .status-dot-red {
+  animation: pulse-red 2s infinite;
+}
+
+/* Sleeping: 4s gentle pulse */
+.at-root .status-dot-amber-slow {
+  animation: pulse-amber 4s infinite;
+}
+
+/* Pending / Updating: 1s fast pulse */
+.at-root .status-dot-amber-fast {
+  animation: pulse-amber 1s infinite;
+}
+
+/* Failed: 0.8s urgent pulse */
+.at-root .status-dot-red-fast {
+  animation: pulse-red 0.8s infinite;
+}
+
+/* Worker session "running": blue breathing (A17, QwenPaw AgentStatusIndicator cadence) */
+@keyframes worker-status-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(14 165 233 / 50%);
+    opacity: 1;
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgb(14 165 233 / 0%);
+    opacity: 0.35;
+  }
+}
+
+.at-root .worker-status-breathe {
+  animation: worker-status-breathe 1.2s ease-in-out infinite;
+}
+
+/* Worker card being deleted: breathing fade (0.4 → 1.0 → 0.6) */
+@keyframes deleting-breathe {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 0.6;
+  }
+}
+
+.at-root .worker-card-deleting {
+  animation: deleting-breathe 2.4s ease-in-out infinite;
+}
+
+/* Indeterminate progress bar inside the deleting overlay */
+@keyframes deleting-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.at-root .deleting-progress-indicator {
+  animation: deleting-progress 1.2s ease-in-out infinite;
+}
+
+/* Shimmer Loading Effect */
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.at-root .shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 25%,
+    rgb(255 255 255 / 8%) 50%,
+    transparent 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* Reduced motion: kill every decorative animation, keep instant state swaps */
+@media (prefers-reduced-motion: reduce) {
+  .at-root .status-dot-green,
+  .at-root .status-dot-amber,
+  .at-root .status-dot-red,
+  .at-root .status-dot-amber-slow,
+  .at-root .status-dot-amber-fast,
+  .at-root .status-dot-red-fast,
+  .at-root .worker-card-deleting,
+  .at-root .deleting-progress-indicator,
+  .at-root .worker-status-breathe,
+  .at-root .shimmer {
+    animation: none !important;
+  }
+}
+
+/* ── Theme Background Effects ─────────────────────── */
+
+/* Animation speed modifiers（原版挂在 html 上；这里认 html 或模块根上的类）。 */
+.animate-none .at-root *,
+.at-root.animate-none * {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+.animate-slow .at-root *,
+.at-root.animate-slow * {
+  transition-duration: 500ms !important;
+  animation-duration: 2s !important;
+}
+
+.animate-fast .at-root *,
+.at-root.animate-fast * {
+  transition-duration: 100ms !important;
+  animation-duration: 0.3s !important;
+}
+
+/* Gradient background */
+.at-root.bg-gradient,
+.at-root .bg-gradient {
+  min-height: 100vh;
+  background: linear-gradient(
+    var(--gradient-dir, to-br),
+    var(--bg-gradient-start, oklch(14.5% 0 0deg)) 0%,
+    var(--bg-gradient-mid, oklch(30% 0 0deg)) 50%,
+    var(--bg-gradient-end, oklch(14.5% 0 0deg)) 100%
+  );
+  background-attachment: fixed;
+}
+
+/* When a custom background effect is active, make the solid bg-background
+ * wrappers transparent so the gradient / mesh / noise / particles actually
+ * show through to the user. */
+html[data-bg-type='gradient'] .at-root .bg-background,
+html[data-bg-type='mesh'] .at-root .bg-background,
+html[data-bg-type='noise'] .at-root .bg-background,
+html[data-bg-type='particles'] .at-root .bg-background {
+  background-color: transparent;
+}
+
+/* Mesh gradient background */
+.at-root.bg-mesh,
+.at-root .bg-mesh {
+  min-height: 100vh;
+  background:
+    radial-gradient(
+      ellipse at 20% 20%,
+      var(--bg-mesh-color-1, oklch(30% 0.1 250deg)) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 80% 80%,
+      var(--bg-mesh-color-2, oklch(40% 0.1 180deg)) 0%,
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 50% 50%,
+      var(--bg-mesh-color-3, oklch(20% 0.05 300deg)) 0%,
+      transparent 60%
+    ),
+    hsl(var(--background));
+  background-attachment: fixed;
+}
+
+/* Noise texture overlay */
+.at-root.bg-noise::before,
+.at-root .bg-noise::before {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  content: '';
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 128px 128px;
+  opacity: var(--bg-noise-opacity, 0.03);
+}
+
+/* Particle background placeholder */
+.at-root.bg-particles::before,
+.at-root .bg-particles::before {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  content: '';
+  background-image: radial-gradient(
+    circle,
+    hsl(var(--primary)) 1px,
+    transparent 1px
+  );
+  background-position: center;
+  background-size: calc(40px - var(--bg-particle-density, 30) * 0.3px)
+    calc(40px - var(--bg-particle-density, 30) * 0.3px);
+  opacity: 0.15;
+}
+
+/* Glassmorphic surfaces — only when transparency is actually requested,
+ * otherwise the default card colors stay intact (no mysterious black bg). */
+html[data-surface-transparency]:not([data-surface-transparency='1'])
+  .at-root
+  .glass-card,
+html[data-surface-transparency]:not([data-surface-transparency='1'])
+  .at-root
+  .card {
+  background-color: color-mix(
+    in srgb,
+    hsl(var(--card)) var(--surface-transparency, 1),
+    transparent
+  );
+  backdrop-filter: blur(var(--glass-blur, 12px));
+}
+
+/* Same idea, gated on actual transparency, for surfaces that use bg-card
+ * directly (rounded tiles / list items). */
+html[data-surface-transparency]:not([data-surface-transparency='1'])
+  .at-root
+  [class*='bg-card'] {
+  background-color: color-mix(
+    in srgb,
+    hsl(var(--card)) var(--surface-transparency, 1),
+    transparent
+  );
+}
+
+/* Worker session dot (A17): the "running" state breathes — 1.2s
+   ease-in-out, opacity 1↔0.35 + box-shadow bloom (same values as the
+   workbench plugin's wbSessionPulse; one source of truth, two
+   implementations). */
+/* stylelint-disable-next-line keyframes-name-pattern -- 原版动画名，保持一致 */
+@keyframes wtSessionPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(59 130 246 / 50%);
+    opacity: 1;
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgb(59 130 246 / 0%);
+    opacity: 0.35;
+  }
+}
+
+.at-root .wt-session-pulse {
+  animation: wtSessionPulse 1.2s ease-in-out infinite;
+}
+
+/* Reduced motion: kill all decorative animations */
+@media (prefers-reduced-motion: reduce) {
+  .at-root.bg-gradient,
+  .at-root .bg-gradient,
+  .at-root.bg-mesh,
+  .at-root .bg-mesh,
+  .at-root.bg-noise::before,
+  .at-root .bg-noise::before,
+  .at-root.bg-particles::before,
+  .at-root .bg-particles::before {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .at-root.bg-noise::before,
+  .at-root .bg-noise::before,
+  .at-root.bg-particles::before,
+  .at-root .bg-particles::before {
+    display: none;
+  }
+
+  .at-root .wt-session-pulse {
+    animation: none;
+  }
+}

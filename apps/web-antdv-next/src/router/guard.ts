@@ -143,6 +143,45 @@ function setupAccessGuard(router: Router) {
 }
 
 /**
+ * AgentTeams 独立运行模式（VITE_AT_STANDALONE=true）的访问守卫：
+ * 不走宿主登录、字典与用户信息接口，只按前端路由生成一次路由与菜单。
+ * AgentTeams 自己的登录由页面内的入口鉴权门处理。
+ * @param router
+ */
+function setupAgentTeamsStandaloneGuard(router: Router) {
+  router.beforeEach(async (to) => {
+    const accessStore = useAccessStore();
+
+    // 宿主的登录/注册等页面在独立运行模式下不可用，回到默认首页
+    if (to.matched.some((record) => record.name === 'Authentication')) {
+      return { path: preferences.app.defaultHomePath, replace: true };
+    }
+
+    // 是否已经生成过动态路由
+    if (accessStore.isAccessChecked) {
+      return true;
+    }
+
+    // 生成菜单和路由
+    const { accessibleMenus, accessibleRoutes } = await generateAccess({
+      roles: [],
+      router,
+      routes: accessRoutes,
+    });
+
+    // 保存菜单信息和路由信息
+    accessStore.setAccessMenus(accessibleMenus);
+    accessStore.setAccessRoutes(accessibleRoutes);
+    accessStore.setIsAccessChecked(true);
+
+    return {
+      ...router.resolve(to.fullPath),
+      replace: true,
+    };
+  });
+}
+
+/**
  * 项目守卫配置
  * @param router
  */
@@ -150,7 +189,11 @@ function createRouterGuard(router: Router) {
   /** 通用 */
   setupCommonGuard(router);
   /** 权限访问 */
-  setupAccessGuard(router);
+  if (import.meta.env.VITE_AT_STANDALONE === 'true') {
+    setupAgentTeamsStandaloneGuard(router);
+  } else {
+    setupAccessGuard(router);
+  }
 }
 
 export { createRouterGuard };

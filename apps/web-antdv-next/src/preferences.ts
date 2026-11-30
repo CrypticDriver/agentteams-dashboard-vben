@@ -10,6 +10,9 @@ interface WebAntdPreferencesExtension {
   tenantMode: 'multi' | 'single';
 }
 
+/** AgentTeams 独立运行模式（VITE_AT_STANDALONE=true）：前端路由、默认首页为助手，不用宿主的锁屏/站内信 */
+const atStandalone = import.meta.env.VITE_AT_STANDALONE === 'true';
+
 /**
  * @description 项目配置文件
  * 只需要覆盖项目中的一部分配置，不需要的配置不用覆盖，会自动使用默认配置
@@ -19,10 +22,14 @@ export const overridesPreferences = defineOverridesPreferences({
   // overrides
   app: {
     /** 后端路由模式 */
-    accessMode: 'backend',
+    accessMode: atStandalone ? 'frontend' : 'backend',
     name: import.meta.env.VITE_APP_TITLE,
     enableRefreshToken: true,
+    ...(atStandalone ? { defaultHomePath: '/agentteams/workbench/space' } : {}),
   },
+  ...(atStandalone
+    ? { widget: { lockScreen: false, notification: false } }
+    : {}),
   footer: {
     /** 默认关闭 footer 页脚，因为有一定遮挡 */
     enable: false,

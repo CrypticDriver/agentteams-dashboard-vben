@@ -1,0 +1,13 @@
+/*
+ * AgentTeams 模块样式入口，由 `shell/at-page.vue` 引入（宿主不进本模块页面就不加载）。
+ *
+ * - tokens.css  宿主主题没有的设计变量，挂在 :root / .dark / .high-contrast
+ * - classes.css 原版 globals.css 的自定义类，限定在 .at-root 内
+ * - a2ui.css    A2UI 内置组件目录的主题对齐
+ *
+ * Tailwind 主题键的补充在 tailwind-theme.css，经 vite 别名并入宿主唯一的 Tailwind 根，
+ * 不在这里引入。
+ */
+@import './tokens.css';
+@import './classes.css';
+@import './a2ui.css';

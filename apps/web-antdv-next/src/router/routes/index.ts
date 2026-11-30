@@ -12,8 +12,19 @@ const dynamicRouteFiles = import.meta.glob('./modules/**/*.ts', {
 // const externalRouteFiles = import.meta.glob('./external/**/*.ts', { eager: true });
 // const staticRouteFiles = import.meta.glob('./static/**/*.ts', { eager: true });
 
+/** AgentTeams 独立运行模式（VITE_AT_STANDALONE=true）：只挂 AgentTeams 模块路由 */
+const atStandalone = import.meta.env.VITE_AT_STANDALONE === 'true';
+
 /** 动态路由 */
-const dynamicRoutes: RouteRecordRaw[] = mergeRouteModules(dynamicRouteFiles);
+const dynamicRoutes: RouteRecordRaw[] = mergeRouteModules(
+  atStandalone
+    ? Object.fromEntries(
+        Object.entries(dynamicRouteFiles).filter(([file]) =>
+          file.endsWith('/agentteams.ts'),
+        ),
+      )
+    : dynamicRouteFiles,
+);
 
 /** 外部路由列表，访问这些页面可以不需要Layout，可能用于内嵌在别的系统(不会显示在菜单中) */
 // const externalRoutes: RouteRecordRaw[] = mergeRouteModules(externalRouteFiles);

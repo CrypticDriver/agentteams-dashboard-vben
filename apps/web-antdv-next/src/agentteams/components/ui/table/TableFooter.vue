@@ -1,0 +1,18 @@
+<script setup lang="ts">
+import type { ClassProp } from '../_shared/types';
+
+import { cn } from '@/lib/utils';
+
+const props = defineProps<{ class?: ClassProp }>();
+</script>
+
+<template>
+  <tfoot
+    data-slot="table-footer"
+    :class="
+      cn('bg-muted/50 border-t font-medium [&>tr]:last:border-b-0', props.class)
+    "
+  >
+    <slot></slot>
+  </tfoot>
+</template>

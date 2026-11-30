@@ -1,0 +1,35 @@
+/* Keep A2UI's built-in catalog aligned with the Dashboard theme. */
+.at-root .a2ui-message,
+.at-root.a2ui-message {
+  --a2ui-color-surface: hsl(var(--card));
+  --a2ui-color-on-surface: hsl(var(--card-foreground));
+  --a2ui-color-background: hsl(var(--card));
+  --a2ui-color-on-background: hsl(var(--foreground));
+  --a2ui-color-primary: hsl(var(--primary));
+  --a2ui-color-on-primary: hsl(var(--primary-foreground));
+  --a2ui-color-secondary: hsl(var(--secondary));
+  --a2ui-color-on-secondary: hsl(var(--secondary-foreground));
+  --a2ui-color-border: hsl(var(--border));
+  --a2ui-border: 1px solid hsl(var(--border));
+  --a2ui-font-size-xs: 0.75rem;
+  --a2ui-font-size-s: 0.875rem;
+  --a2ui-font-size-m: 0.875rem;
+  --a2ui-font-size-l: 1rem;
+  --a2ui-font-size-xl: 1.125rem;
+  --a2ui-font-size-2xl: 1.25rem;
+  --a2ui-spacing-xs: 0.25rem;
+  --a2ui-spacing-s: 0.5rem;
+  --a2ui-spacing-m: 0.75rem;
+  --a2ui-spacing-l: 1rem;
+}
+
+.at-root .a2ui-message .a2ui-card {
+  max-width: 100%;
+  margin: 0;
+}
+
+.at-root .a2ui-message img,
+.at-root .a2ui-message video {
+  max-width: 100%;
+  height: auto;
+}

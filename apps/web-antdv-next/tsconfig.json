@@ -3,10 +3,17 @@
   "extends": "@vben/tsconfig/web-app.json",
   "compilerOptions": {
     "paths": {
-      "#/*": ["./src/*"]
+      "#/*": ["./src/*"],
+      "@/*": ["./src/agentteams/*"]
     },
     "allowJs": true
   },
   "references": [{ "path": "./tsconfig.node.json" }],
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "src/agentteams/**/*.test.ts",
+    "src/agentteams/**/__tests__/**"
+  ]
 }

@@ -1,0 +1,184 @@
+export interface TraceSummary {
+  id: string;
+  name: null | string;
+  timestamp: string;
+  userId: null | string;
+  sessionId: null | string;
+  tags: string[];
+  metadata: Record<string, unknown>;
+  latency?: null | number;
+  totalCost?: null | number;
+}
+
+export interface TraceObservation {
+  id: string;
+  parentObservationId: null | string;
+  name: null | string;
+  type: string;
+  startTime: string;
+  endTime: null | string;
+  level: string;
+  statusMessage?: null | string;
+  model?: null | string;
+  usage?: { input?: number; output?: number; total?: number };
+  usageDetails?: Record<string, number>;
+  calculatedTotalCost?: null | number;
+  costDetails?: Record<string, number>;
+  metadata?: Record<string, unknown>;
+  input?: unknown;
+  output?: unknown;
+}
+
+export interface TraceDetail extends TraceSummary {
+  backend?: 'agentloop' | 'langfuse';
+  backendUrl?: null | string;
+  observations: TraceObservation[];
+  langfuseUrl: null | string;
+}
+
+export interface TraceList {
+  data: TraceSummary[];
+  meta: { page: number; totalItems: number; totalPages: number };
+}
+
+export interface TraceScope {
+  canConfigure?: boolean;
+  tracingConfigured?: boolean;
+  tracingEnabled?: boolean;
+  teams: { label: string; name: string }[];
+  workers: { name: string; runtime?: string; team: string }[];
+}
+
+export function summarizeTrace(observations: TraceObservation[]) {
+  const calls = observations
+    .filter((o) => o.type === 'GENERATION')
+    .toSorted((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
+    .map((observation, index) => {
+      const input = observation.usageDetails?.input ?? observation.usage?.input;
+      const output =
+        observation.usageDetails?.output ?? observation.usage?.output;
+      const total = observation.usageDetails?.total ?? observation.usage?.total;
+      return {
+        observation,
+        index: index + 1,
+        input,
+        output,
+        tokens: total ?? (input ?? 0) + (output ?? 0),
+        reported:
+          (total !== null && total !== undefined) ||
+          (input !== null && input !== undefined) ||
+          (output !== null && output !== undefined),
+        complete:
+          (total !== null && total !== undefined) ||
+          (input !== null &&
+            input !== undefined &&
+            output !== null &&
+            output !== undefined),
+      };
+    });
+  const models = new Map<
+    string,
+    { calls: number; complete: boolean; model: string; tokens: number }
+  >();
+  for (const call of calls) {
+    const model = call.observation.model ?? '未知模型';
+    const group = models.get(model) ?? {
+      model,
+      calls: 0,
+      tokens: 0,
+      complete: true,
+    };
+    group.calls++;
+    group.tokens += call.tokens;
+    group.complete &&= call.complete;
+    models.set(model, group);
+  }
+  // Measure the full timeline, rather than summing overlapping parent/child durations.
+  const start = Math.min(...observations.map((o) => Date.parse(o.startTime)));
+  const end = Math.max(
+    ...observations.map((o) => Date.parse(o.endTime ?? o.startTime)),
+  );
+  return {
+    tokens: calls.reduce((sum, c) => sum + c.tokens, 0),
+    input: calls.reduce((sum, c) => sum + (c.input ?? 0), 0),
+    output: calls.reduce((sum, c) => sum + (c.output ?? 0), 0),
+    reportedCalls: calls.filter((c) => c.reported).length,
+    completeCalls: calls.filter((c) => c.complete).length,
+    breakdownCalls: calls.filter(
+      (c) =>
+        c.input !== null &&
+        c.input !== undefined &&
+        c.output !== null &&
+        c.output !== undefined,
+    ).length,
+    durationMs: observations.length > 0 ? Math.max(0, end - start) : null,
+    durationComplete: observations.every(
+      (o) => o.endTime !== null && o.endTime !== undefined,
+    ),
+    calls: calls.toSorted((a, b) => b.tokens - a.tokens),
+    models: [...models.values()].toSorted((a, b) => b.tokens - a.tokens),
+  };
+}
+
+export function diagnoseTrace(observations: TraceObservation[]) {
+  const tools = observations.filter(
+    (o) =>
+      o.type === 'TOOL' ||
+      o.metadata?.['gen_ai.operation.name'] === 'execute_tool',
+  );
+  const identities = tools.map((o) => JSON.stringify([o.name, o.input]));
+  const sorted = traceRows(observations).toSorted(
+    (a, b) => b.duration - a.duration,
+  );
+  return {
+    errors: observations.filter((o) => o.level === 'ERROR').length,
+    tools: tools.length,
+    failedRequests: observations.filter(
+      (o) => Number(o.metadata?.['http.response.status_code']) >= 400,
+    ).length,
+    repeatedTools: identities.length - new Set(identities).size,
+    slowest:
+      sorted.find((o) => o.observation.parentObservationId)?.observation.name ??
+      null,
+  };
+}
+
+export function traceRows(observations: TraceObservation[]) {
+  const ids = new Map(
+    observations.map((observation) => [observation.id, observation]),
+  );
+  function depth(observation: TraceObservation): number {
+    let count = 0;
+    const seen = new Set([observation.id]);
+    let parent = observation.parentObservationId;
+    while (parent && ids.has(parent) && !seen.has(parent)) {
+      seen.add(parent);
+      count++;
+      parent = ids.get(parent)!.parentObservationId;
+    }
+    return count;
+  }
+  const sorted = [...observations].toSorted(
+    (a, b) =>
+      Date.parse(a.startTime) - Date.parse(b.startTime) || depth(a) - depth(b),
+  );
+  const start = Math.min(...sorted.map((o) => Date.parse(o.startTime)));
+  const end = Math.max(
+    ...sorted.map((o) => Date.parse(o.endTime ?? o.startTime)),
+  );
+  const duration = Math.max(1, end - start);
+  return sorted.map((observation) => {
+    const elapsed = Math.max(
+      0,
+      Date.parse(observation.endTime ?? observation.startTime) -
+        Date.parse(observation.startTime),
+    );
+    return {
+      observation,
+      depth: depth(observation),
+      duration: elapsed,
+      left: (100 * (Date.parse(observation.startTime) - start)) / duration,
+      width: (100 * elapsed) / duration,
+    };
+  });
+}
