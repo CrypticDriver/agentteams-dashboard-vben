@@ -260,7 +260,7 @@ admin 的初始 sync：`rooms.join` 7 个 + `rooms.invite` 1 个（`!beta-team`�
 | `GET /__mock/routes` | 已注册的业务路由（方法、路径、路由名） |
 | `GET \| POST /__mock/clock` | `{ mode?: "fixed" \| "real", now?, advance_ms? }` |
 | `GET \| POST /__mock/config` | Matrix 行为开关：`rejectSyncFilter`、`searchMode`（`ok \| disabled \| error \| not-found`）、`syncTimelineLimit`、`syncHoldMaxMs`、`uploadMaxBytes`、`autoReply`（布尔或 `{ enabled, delay_ms, interval_ms, rooms }`）；以及 `selfUpdate: { mode, version?, buildId?, apply_after_ms? }` |
-| `GET \| POST /__mock/deployment` | `{ mode?: "embedded" \| "k8s", authMode?: "stateful" \| "stateless", higressAdapterMode?: "embedded" \| "external", source?: "env" \| "filesystem", authDisabled?, sharedMode?, controllerHealthy? }` |
+| `GET \| POST /__mock/deployment` | `{ mode?: "embedded" \| "k8s", authMode?: "stateful" \| "stateless", higressAdapterMode?: "embedded" \| "external", source?: "env" \| "filesystem", authDisabled?, sharedMode?, publicReplayRead?, controllerHealthy? }` |
 | `POST /__mock/setup` | `{ setupRequired?, statusMode?: "ok" \| "degraded" \| "error", submitMode?: "ok" \| "error", backendsConfigured?, setupTokenEnforced? }` |
 | `POST /__mock/auth` | `{ loginFault?, identityLookupDown? }`；`loginFault`：`null \| console-unavailable \| controller-unreachable \| controller-unverified \| internal \| matrix-unavailable \| session-store` |
 | `POST /__mock/sessions/expire` | `{ username? }`：让 Dashboard 会话过期（不带则全部） |
@@ -305,7 +305,7 @@ admin 的初始 sync：`rooms.join` 7 个 + `rooms.invite` 1 个（`!beta-team`�
 
 | slice | 开关（路径相对 slice 根） | 造什么场景 |
 | --- | --- | --- |
-| `system`（经 `/__mock/deployment`） | `controllerHealthy`、`mode`、`authMode`、`higressAdapterMode`、`authDisabled`、`sharedMode` | Controller 不可达（各代理端点 502）、k8s / embedded、无状态、外置 Higress、免登录、共享模式 |
+| `system`（经 `/__mock/deployment`） | `controllerHealthy`、`mode`、`authMode`、`higressAdapterMode`、`authDisabled`、`sharedMode`、`publicReplayRead`（缺省 `true`） | Controller 不可达（各代理端点 502）、k8s / embedded、无状态、外置 Higress、免登录、共享模式；`publicReplayRead: false` = 没登录凭 id 读回放包回 401（原版 middleware 的行为，见 §8.2「回放页免登录」） |
 | `resources` | `timing.createMs / wakeMs / updateMs / deleteMs / teamPendingMs`（4000 / 4000 / 4000 / 3000 / 4000 ms）、`timing.restartMs`（1500 ms） | Worker / Team 各种过渡态停留多久。真实时间到点会落地；用 `/__mock/clock` 的 `advance_ms` 拨过到期点，也会在下一个请求之前落地。`restartMs` 是重启接口真实等待的时长 |
 | `resources` | `toggles.ensureReadyUnsupported`、`taskBoard.bucket = null`、`taskBoard.error` | 旧 Controller 没有 ensure-ready；任务看板没有桶 / 读取出错 |
 | `catalog` | `agentspecs.nacosConfigured`、`millforge.connectorReachable`、`millforge.indexSupported` | Nacos 没配；千锻 connector 不可达；不支持索引 |
@@ -528,6 +528,12 @@ curl -s $M/__mock/unimplemented
 ### 8.2 自定行为（没有源码可对，或有意与源不同）
 
 下面这些不是从源里抄来的。源里对应的事情由 Controller / connector / homeserver 做，仓库里没有它们的代码；mock 选了一种说得通的行为并写了测试。**真实后端可能不是这样**，验收中凡是依赖这些行为的结论都要在真实环境复核。
+
+**回放页免登录（有意与源不同）**
+
+- 原版回放页 `/replay/<id>` 是服务端渲染：服务端直接读回放包，页面不过 middleware，所以**没登录也能打开**（链接即凭据）；而 `GET /api/agentteams/replay/export?id=` 在 middleware 的匹配范围内，没登录回 401。
+- 转写后页面由浏览器取回放包，所以 mock 缺省把「GET + 带 `id` + 不带 `room`」这一种请求放开（`publicReplayRead: true`），其余（`?room=`、POST 导出）照旧要登录。**接真实 BFF 时需要做同样的放行**，否则回放页会先要求登录（前端已处理：接口回 401 时显示登录页，登录后回到回放）。
+- `POST /__mock/deployment { "publicReplayRead": false }` 切回原版 middleware 的行为，用来验证「回 401 → 登录 → 看到回放」这条路径。
 
 **Matrix 房间（新建 Worker / Team 时）**
 

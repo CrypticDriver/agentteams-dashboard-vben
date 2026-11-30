@@ -65,6 +65,12 @@ export interface SystemSlice {
     /** `AGENTTEAMS_HIGRESS_ADAPTER_MODE`。 */
     higressAdapterMode: 'embedded' | 'external';
     mode: 'embedded' | 'k8s';
+    /**
+     * 未登录也能凭 id 读回放包（`GET /api/agentteams/replay/export?id=`）。
+     * 原版回放页是服务端渲染、不过 middleware，链接即凭据；转写后页面改由浏览器
+     * 取包，所以 BFF 要把这一个读接口放开。关掉 = 原版 middleware 的行为（401）。
+     */
+    publicReplayRead: boolean;
     /** `DASHBOARD_SHARED_MODE=1`。 */
     sharedMode: boolean;
     source: 'env' | 'filesystem';
@@ -104,6 +110,7 @@ export function seedSystem(_env: SeedEnv): SystemSlice {
       defaultHomeservers: [HOMESERVER],
       higressAdapterMode: 'embedded',
       mode: 'embedded',
+      publicReplayRead: true,
       sharedMode: false,
       source: 'filesystem',
     },

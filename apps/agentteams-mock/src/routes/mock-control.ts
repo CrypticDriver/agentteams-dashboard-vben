@@ -442,6 +442,10 @@ export function register(app: MockApp, ctx: MockContext): void {
     if (authDisabled !== undefined) deployment.authDisabled = authDisabled;
     const sharedMode = bool(raw.sharedMode);
     if (sharedMode !== undefined) deployment.sharedMode = sharedMode;
+    const publicReplayRead = bool(raw.publicReplayRead);
+    if (publicReplayRead !== undefined) {
+      deployment.publicReplayRead = publicReplayRead;
+    }
     const healthy = bool(raw.controllerHealthy);
     if (healthy !== undefined) state.system.controller.healthy = healthy;
     return ok(c, deploymentView());

@@ -1,15 +1,17 @@
 import type { MockAppInstance } from '../src/app';
-import type { Client, Reply } from './helpers';
+import type { Reply } from './helpers';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   at,
+  Client,
   createTestApp,
   HOMESERVER,
   list,
   loginAs,
   roomId,
+  statusOf,
 } from './helpers';
 
 const REPLAY = '/api/agentteams/replay/export/';
@@ -94,6 +96,40 @@ describe('#64 回放读取（种子）', () => {
     });
     const byId = await viewer.get(`${REPLAY}?id=${SEED_ID}`);
     expect(byId.status).toBe(200);
+  });
+
+  it('没登录也能凭 id 读回放包（链接即凭据）；按房间查仍要登录', async () => {
+    const anonymous = new Client(mock.app);
+    const byId = await anonymous.get(`${REPLAY}?id=${SEED_ID}`);
+    expect(byId.status).toBe(200);
+    expect(at(byId.body, 'room')).toBe(ROOM);
+    // 路径不带尾斜杠（页面实际发的写法）同样放行。
+    expect(
+      await statusOf(
+        anonymous.get(`/api/agentteams/replay/export?id=${SEED_ID}`),
+      ),
+    ).toBe(200);
+    expect(
+      await statusOf(anonymous.get(`${REPLAY}?id=${'0'.repeat(32)}`)),
+    ).toBe(404);
+    expect(await statusOf(lookup(anonymous, ROOM))).toBe(401);
+    expect(
+      await statusOf(anonymous.get(`${REPLAY}?id=${SEED_ID}&room=${ROOM}`)),
+    ).toBe(401);
+    expect(
+      await statusOf(
+        exportRoom(anonymous, { homeserver: HOMESERVER, room: ROOM }),
+      ),
+    ).toBe(401);
+  });
+
+  it('publicReplayRead 关掉 = 原版 middleware：没登录凭 id 读也是 401', async () => {
+    const anonymous = new Client(mock.app);
+    await anonymous.post('/__mock/deployment', {
+      body: { publicReplayRead: false },
+    });
+    expect(await statusOf(anonymous.get(`${REPLAY}?id=${SEED_ID}`))).toBe(401);
+    expect(await statusOf(admin.get(`${REPLAY}?id=${SEED_ID}`))).toBe(200);
   });
 
   it('id 不合法 400；不存在 404', async () => {

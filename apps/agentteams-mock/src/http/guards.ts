@@ -47,6 +47,8 @@ const PUBLIC_PREFIXES = [
   '/api/agentteams/healthz',
 ];
 
+const REPLAY_EXPORT_PREFIX = '/api/agentteams/replay/export';
+
 /** `lib/static-mode.ts` 的 STATIC_DEGRADED_PREFIXES 中落在 middleware matcher 内的部分。 */
 const STATELESS_DEGRADED: readonly {
   capability: string;
@@ -107,6 +109,16 @@ export function guardAgentteams(
   if (PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) return null;
 
   const deployment = state.system.deployment;
+  // 回放包按 id 读：id 本身是凭据（见 SystemSlice.publicReplayRead）。`?room=` 仍要登录。
+  if (
+    deployment.publicReplayRead &&
+    c.req.method === 'GET' &&
+    path.startsWith(REPLAY_EXPORT_PREFIX) &&
+    c.req.query('id') !== undefined &&
+    c.req.query('room') === undefined
+  ) {
+    return null;
+  }
   if (deployment.authDisabled) {
     const result = resolveIdentity(state, c);
     if (result.kind === 'ok') c.set('identity', result.identity);
