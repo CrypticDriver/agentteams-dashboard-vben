@@ -17,6 +17,7 @@ import { mount } from '@vue/test-utils';
 import { h } from 'vue';
 
 import { cleanup, queryAll } from '@/components/ui/_shared/test-helpers';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   __resetRouterBridgeForTests,
   getHash,
@@ -32,6 +33,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildPresenceRows, pickAgentNode } from './agent-presence-card';
 import AgentPresenceCard from './agent-presence-card.vue';
+import MessageBubble from './views/MessageBubble.vue';
 
 // 卡片自己开 timer（延后关闭的余量），假定时器由 vitest 配置决定，这里不用；
 // 但时长行完全依赖 useSessionTick 的 now，必须钉死，否则「运行了 X」随钟走。
@@ -337,10 +339,62 @@ describe('AgentPresenceCard（C-5 此刻在做什么）', () => {
     expect(card()).toBeNull();
   });
 
-  // 未迁移：依赖 ./views/MessageBubble（及其 ./markdown-message、TooltipProvider），
-  // 不在本批名下且尚未落地；MessageBubble 转写完成后把原版这条用例补回来。
-  // oxlint-disable-next-line vitest/warn-todo -- 跨批次依赖的占位，留在测试输出里提醒后续批次补回
-  it.todo('MessageBubble：人类发送者的头像不挂卡且仍不可点');
+  it('MessageBubble：人类发送者的头像不挂卡且仍不可点', async () => {
+    const wrapper = mount(
+      {
+        render: () =>
+          h(TooltipProvider, null, {
+            default: () =>
+              h(MessageBubble, {
+                message: {
+                  id: '$human',
+                  sender: '@alice:example.org',
+                  senderShort: 'alice',
+                  content: '今天进度如何',
+                  timestamp: NOW,
+                  type: 'm.text',
+                  isMe: false,
+                },
+                showSender: true,
+                isContinuation: false,
+                onOpenWorkerChats: vi.fn(),
+              }),
+          }),
+      },
+      {
+        attachTo: document.body,
+        global: {
+          plugins: [
+            [
+              VueQueryPlugin,
+              {
+                queryClient: new QueryClient({
+                  defaultOptions: { queries: { retry: false } },
+                }),
+              },
+            ],
+          ],
+        },
+      },
+    );
+    wrappers.push(wrapper);
+    const container = wrapper.element.parentElement as HTMLElement;
+
+    // 人头像本来就没有包裹层（不挂卡），且按钮仍 disabled。
+    expect(card()).toBeNull();
+    const avatarButton = container.querySelector('button');
+    expect(avatarButton).not.toBeNull();
+    expect((avatarButton as HTMLButtonElement).disabled).toBe(true);
+
+    // 原版 fireEvent.mouseEnter(头像按钮)：React 会让按钮及其祖先都收到
+    // mouseenter；这里对按钮与它外面那一层各派发一次。
+    (avatarButton as HTMLButtonElement).dispatchEvent(
+      new MouseEvent('mouseenter'),
+    );
+    openCardByHover(avatarButton as HTMLButtonElement);
+    await flushRouter();
+    expect(card()).toBeNull();
+  });
 
   it('任务归属不上：给房间级数据并带「房间级」徽标', async () => {
     seedRoomTask({
