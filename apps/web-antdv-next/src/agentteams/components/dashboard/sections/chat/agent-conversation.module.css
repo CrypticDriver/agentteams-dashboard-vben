@@ -1,0 +1,161 @@
+/* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules 的 :global */
+.conversation {
+  --conversation-padding: 1.5rem;
+  --conversation-content-inset: calc(
+    var(--conversation-padding) + 30px + 0.75rem
+  );
+
+  min-width: 0;
+  background: var(--background);
+}
+
+.conversation :global([data-chat-timeline-item]),
+.conversation :global([data-chat-typing] > div),
+.conversation :global([data-chat-composer] > div) {
+  max-width: none;
+}
+
+.conversation :global([data-chat-timeline-item]) {
+  padding-inline: var(--conversation-padding);
+}
+
+.conversation :global([data-chat-typing]) {
+  padding-inline: var(--conversation-content-inset)
+    calc(var(--conversation-padding) + 4px);
+}
+
+.conversation :global([data-chat-typing] > div) {
+  padding-inline: 0;
+}
+
+.conversation :global([data-chat-message]) {
+  gap: 0.75rem;
+  padding-block: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.conversation :global([data-chat-message] [aria-label='消息操作']) {
+  margin-top: 0.25rem;
+}
+
+.conversation
+  :global([aria-label='消息操作'] button > span[aria-hidden='true']) {
+  right: 0;
+  left: auto;
+  translate: none;
+}
+
+.conversation :global([data-chat-message='user'] [data-chat-avatar]) {
+  display: none;
+}
+
+.conversation :global([data-chat-message-meta]) {
+  margin-bottom: 0.5rem;
+}
+
+.conversation :global([data-chat-message-meta] > :first-child) {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.conversation :global([data-chat-bubble]) {
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.conversation :global([data-chat-bubble] .matrix-message-content),
+.conversation :global([data-chat-bubble] .matrix-message-content p),
+.conversation :global([data-chat-bubble] .matrix-message-content li) {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.conversation :global([data-chat-message='agent'] [data-chat-bubble]) {
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.conversation :global([data-chat-bubble] table) {
+  width: 100%;
+}
+
+.conversation :global([data-chat-message='user'] [data-chat-bubble]) {
+  max-width: min(100%, 42rem);
+  padding: 0.625rem 1rem;
+  background: color-mix(in srgb, var(--primary) 7%, var(--background));
+  border-color: transparent;
+  border-radius: 0.875rem;
+}
+
+.conversation :global([data-testid='run-process']) {
+  margin-block: 0.25rem 0.875rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.conversation :global([data-testid='run-process'] > button) {
+  padding: 0.375rem 0;
+}
+
+.conversation :global([data-testid='run-process'] > div) {
+  padding: 0.125rem 0 0.125rem 1.125rem;
+  margin: 0.375rem 0 0.25rem 0.375rem;
+  border-top: 0;
+  border-left: 1px solid var(--border);
+}
+
+.conversation :global([data-chat-composer]) {
+  /* Match the timeline's 4px scrollbar gutter. */
+  padding: 0.5rem calc(var(--conversation-padding) + 4px) 1.25rem
+    var(--conversation-content-inset);
+  background: var(--background);
+  border-top: 0;
+}
+
+.conversation :global([data-chat-composer-frame]) {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 3%);
+}
+
+.conversation :global([data-chat-composer-frame]:focus-within) {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.conversation :global([data-chat-composer] textarea) {
+  min-height: 4.125rem;
+  padding: 1rem 1rem 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.conversation :global([data-chat-composer-frame] > div:last-child) {
+  padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.conversation :global([data-chat-send]) {
+  height: 2rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+}
+
+.conversation :global([data-chat-send] span) {
+  display: inline;
+}
+
+@media (max-width: 767px) {
+  .conversation {
+    --conversation-padding: 0.75rem;
+  }
+
+  .conversation :global([data-chat-composer]) {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}

@@ -3,6 +3,7 @@ import type { EntryGateState } from './entry-gate';
 import { __resetRequestForTests } from '@/core/request';
 import { __resetSessionForTests } from '@/core/session';
 import { useAgentTeamsStore } from '@/lib/agentteams-store';
+import { useHitlInboxStore } from '@/lib/hitl-inbox';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
   ensureEntryGate,
   entryGateView,
   isEntryGateEnabled,
+  reloadEntry,
   setEntryGateEnabled,
   useEntryGate,
 } from './entry-gate';
@@ -73,6 +75,7 @@ beforeEach(() => {
   __resetRequestForTests();
   __resetSessionForTests();
   useAgentTeamsStore.setState({ sessionUser: null, userLevel: 3 });
+  useHitlInboxStore.setState({ pendingChatRoomId: null });
   setSearch('');
 });
 
@@ -408,6 +411,71 @@ describe('入口探测：stateless 模式', () => {
     });
     await ensureEntryGate();
     expect(useEntryGate().view.value).toBe('unreachable');
+  });
+});
+
+describe('登录前保住房间深链（路由桥在登录前就把 ?room= 收进 store 并从地址里去掉）', () => {
+  const ROOM = '!team-alpha:agentteams.local';
+
+  it('未登录：探测结束后把待打开的房间写回地址，其它参数不动', async () => {
+    stubFetch({
+      [MODE]: () => json({ authMode: 'stateful' }),
+      [SESSION]: () => json({ authenticated: false }),
+      [BACKENDS]: () => json({ configured: true }),
+    });
+    setSearch('?q=hello');
+    useHitlInboxStore.getState().setPendingChatRoomId(ROOM);
+    await ensureEntryGate();
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('room')).toBe(ROOM);
+    expect(params.get('q')).toBe('hello');
+  });
+
+  it('已登录：不改地址（房间参数由路由桥按原版规则消费后去掉）', async () => {
+    stubFetch({
+      [MODE]: () => json({ authMode: 'stateful' }),
+      [SESSION]: () => json({ authenticated: true, level: 3 }),
+      [SETUP_STATUS]: () => json({ setupRequired: false }),
+    });
+    setSearch('?q=hello');
+    useHitlInboxStore.getState().setPendingChatRoomId(ROOM);
+    await ensureEntryGate();
+    expect(window.location.search).toBe('?q=hello');
+  });
+
+  it('没有待打开的房间、或地址里本来就有 room：不改地址', async () => {
+    stubFetch({
+      [MODE]: () => json({ authMode: 'stateful' }),
+      [SESSION]: () => json({ authenticated: false }),
+      [BACKENDS]: () => json({ configured: true }),
+    });
+    setSearch('?room=other');
+    useHitlInboxStore.getState().setPendingChatRoomId(ROOM);
+    await ensureEntryGate();
+    expect(window.location.search).toBe('?room=other');
+
+    __resetEntryGateForTests();
+    useHitlInboxStore.setState({ pendingChatRoomId: null });
+    setSearch('?q=hello');
+    await ensureEntryGate();
+    expect(window.location.search).toBe('?q=hello');
+  });
+
+  it('reloadEntry()：刷新前同样写回（探测结束后才出现的待打开房间）', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', {
+      get href() {
+        return window.document.URL;
+      },
+      reload,
+    });
+    setSearch('?q=hello');
+    useHitlInboxStore.getState().setPendingChatRoomId(ROOM);
+    reloadEntry();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(
+      new URLSearchParams(window.document.location.search).get('room'),
+    ).toBe(ROOM);
   });
 });
 

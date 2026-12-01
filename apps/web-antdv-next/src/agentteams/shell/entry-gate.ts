@@ -16,6 +16,7 @@ import { atFetch } from '@/core/request';
 import { readAuthBounceParams } from '@/core/session';
 import { useAgentTeamsStore } from '@/lib/agentteams-store';
 import { apiUrl } from '@/lib/api-base';
+import { useHitlInboxStore } from '@/lib/hitl-inbox';
 
 export type EntryAuthState =
   | { status: 'authenticated'; username?: string }
@@ -269,8 +270,24 @@ export function isEntryGateEnabled(): boolean {
 /** 启动探测（全应用只跑一次）；门被关掉时不发请求。 */
 export function ensureEntryGate(): Promise<void> {
   if (!enabled.value) return Promise.resolve();
-  probe ??= runProbe();
+  probe ??= runProbe().then(() => {
+    if (state.auth.status !== 'authenticated') keepRoomDeepLink();
+  });
   return probe;
+}
+
+/**
+ * 原版登录前不挂外壳，地址里的房间深链原样留到登录后的整页刷新。转写后路由桥
+ * 是应用级的，登录前就把 `?room=` 收进 store 并从地址里去掉；门没放行时把它
+ * 写回地址，刷新后才还在。
+ */
+function keepRoomDeepLink(): void {
+  const room = useHitlInboxStore.getState().pendingChatRoomId;
+  if (!room) return;
+  const url = new URL(window.location.href);
+  if (url.searchParams.has('room')) return;
+  url.searchParams.set('room', room);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 export interface UseEntryGateResult {
@@ -293,6 +310,7 @@ export function useEntryGate(): UseEntryGateResult {
 
 /** 登录成功 / 配置完成 / 重试：整页刷新（原版 `window.location.reload()`）。 */
 export function reloadEntry(): void {
+  keepRoomDeepLink();
   window.location.reload();
 }
 
