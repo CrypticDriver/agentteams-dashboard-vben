@@ -1,0 +1,17 @@
+{
+  "name": "@vben/agentteams-e2e",
+  "version": "1.4.1",
+  "description": "AgentTeams Dashboard v1.4.1 转写版的端到端验收套件（Playwright + 模拟后端）",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vben/tsconfig": "workspace:*",
+    "playwright": "catalog:",
+    "typescript": "catalog:"
+  }
+}
