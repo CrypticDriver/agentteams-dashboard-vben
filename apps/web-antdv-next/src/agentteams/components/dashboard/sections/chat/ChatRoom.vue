@@ -300,39 +300,6 @@ async function loadMore(): Promise<void> {
   await messagesQuery.fetchNextPage();
 }
 
-// 与原版的偏差（绕开共享层问题）：平滑定位（点时间线刻度、搜索跳转）途中前插更早一页，
-// virtua 会把位置补偿一直压着不落地（时间线留白、最早的消息滚不到），列表还会被拉回
-// 底部。所以程序化滚动（近期没有滚轮 / 触摸 / 键盘输入的滚动）停稳之前先不加载更早一页；
-// 用户自己滚到顶的加载时机不变。
-const TIMELINE_SETTLE_MS = 250;
-const USER_SCROLL_INPUT_MS = 600;
-let timelineScrollAt = 0;
-let userScrollInputAt = 0;
-let loadMoreTimer: ReturnType<typeof setTimeout> | undefined;
-
-function noteTimelineScroll(): void {
-  timelineScrollAt = Date.now();
-}
-
-function noteUserScrollInput(): void {
-  userScrollInputAt = Date.now();
-}
-
-function loadMoreWhenSettled(): void {
-  if (loadMoreTimer !== undefined) return;
-  const now = Date.now();
-  const wait = TIMELINE_SETTLE_MS - (now - timelineScrollAt);
-  if (wait <= 0 || now - userScrollInputAt <= USER_SCROLL_INPUT_MS) {
-    void loadMore();
-    return;
-  }
-  const roomId = props.roomId;
-  loadMoreTimer = setTimeout(() => {
-    loadMoreTimer = undefined;
-    if (props.roomId === roomId) loadMoreWhenSettled();
-  }, wait);
-}
-
 const roomMembers = computed<RoomMember[]>(() => {
   // m.room.member events carry the affected user id in `state_key` (the
   // sender is whoever updated the membership, which is not necessarily the
@@ -417,13 +384,6 @@ function afterChildEffects(run: () => void): () => void {
   };
 }
 
-// 与原版的偏差（绕开共享层问题）：scrollToItem 是平滑滚动，virtua 在还没量到视口时
-// 收到平滑 scrollToIndex 会把后续的位置修正一直压着不落地（滚轮一动时间线整片空白）。
-// 原版 Virtuoso 没有这个问题；这里把分割线落位推迟到首帧布局之后。
-function afterFirstLayout(run: () => void): void {
-  requestAnimationFrame(() => requestAnimationFrame(run));
-}
-
 // Single watcher for newly appended messages: scroll down when pinned to
 // the bottom, otherwise accumulate a "new messages" counter for the badge.
 function trackAppendedMessages(): void {
@@ -469,7 +429,7 @@ function landOnOpen(): void {
   );
   if (hasUnreadDivider) {
     const markerKey = `read-marker-${readEventId.value}`;
-    afterFirstLayout(() => scrollRef.value?.scrollToItem(markerKey));
+    scrollRef.value?.scrollToItem(markerKey);
   } else {
     scrollRef.value?.scrollToBottom({ smooth: false });
   }
@@ -711,7 +671,6 @@ onMounted(() => {
   window.addEventListener('keydown', onGlobalKey);
 });
 onBeforeUnmount(() => {
-  if (loadMoreTimer !== undefined) clearTimeout(loadMoreTimer);
   offHashChange?.();
   window.removeEventListener('keydown', onGlobalKey);
 });
@@ -737,24 +696,11 @@ watch(
   { flush: 'post', immediate: true },
 );
 
-let lastRevealedEventId: null | string = null;
-
 function handleRevealEvent(eventId: string): boolean {
   // messageIndex 仍作存在性判断/返回值；定位本身走 timeline 索引空间
   // （f5-1：未读分割线的 +1 偏移由 MessageList.scrollToEvent 修正）。
   if (messageIndex.get(eventId) === undefined) return false;
-  const revealed = scrollRef.value?.scrollToEvent(eventId) ?? false;
-  // 与原版的偏差（绕开共享层问题）：命中列表一出现时间线视口就变矮，贴底状态下虚拟
-  // 列表会立刻"重新钉底"，把同一轮里刚发起的平滑定位打断（高亮了但没滚过去）。
-  // 这里在布局稳定后补发一次定位。
-  if (revealed) {
-    lastRevealedEventId = eventId;
-    afterFirstLayout(() => {
-      if (lastRevealedEventId === eventId)
-        scrollRef.value?.scrollToEvent(eventId);
-    });
-  }
-  return revealed;
+  return scrollRef.value?.scrollToEvent(eventId) ?? false;
 }
 
 async function handleEditSubmit(
@@ -1035,11 +981,7 @@ const composerPlaceholder = computed(() => {
           :sender-status-map="senderStatusMap"
           :on-open-worker-chats="handleOpenWorkerChats"
           class="flex-1 min-h-0"
-          @load-more="loadMoreWhenSettled"
-          @scroll.capture.passive="noteTimelineScroll"
-          @wheel.capture.passive="noteUserScrollInput"
-          @touchmove.capture.passive="noteUserScrollInput"
-          @keydown.capture="noteUserScrollInput"
+          @load-more="loadMore"
           @at-bottom-change="handleAtBottomChange"
           @retry-notice="handleRetryNotice"
           @dismiss-notice="removeSystemNotice"

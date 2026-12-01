@@ -41,6 +41,7 @@ vi.mock('./ScrollPanel-virtual-list.vue', async () => {
             atBottomStateChange: attrs.onAtBottomStateChange,
             rangeChanged: attrs.onRangeChanged,
             startReached: attrs.onStartReached,
+            landed: attrs.onLanded,
           };
           const data = props.data as GroupedMessage[];
           // Mirror Virtuoso: itemContent indices live in the shifted space.
@@ -151,6 +152,31 @@ describe('ScrollPanel', () => {
     expect(getByText('已定位到第 2 条消息')).toBeTruthy();
 
     vi.advanceTimersByTime(1800);
+    await nextTick();
+    expect(
+      getByText('second').parentElement?.classList.contains('bg-primary/10'),
+    ).toBe(false);
+  });
+
+  it('（补充）定位落定时高亮重新计时：远距离跳转到达后仍能看到 1.8s', async () => {
+    vi.useFakeTimers();
+    const wrapper = renderPanel({
+      items: [message('first'), message('second')],
+      hasNextPage: false,
+      isFetchingNextPage: false,
+    });
+
+    handleOf(wrapper).scrollToIndex(1);
+    vi.advanceTimersByTime(1500);
+    const landed = virtuosoMock.props?.landed as (_index: number) => void;
+    landed(1);
+    vi.advanceTimersByTime(1500);
+    await nextTick();
+    expect(
+      getByText('second').parentElement?.classList.contains('bg-primary/10'),
+    ).toBe(true);
+
+    vi.advanceTimersByTime(300);
     await nextTick();
     expect(
       getByText('second').parentElement?.classList.contains('bg-primary/10'),

@@ -33,12 +33,15 @@ import { classifyBottomState, VIRTUAL_LIST_TIMING } from './ScrollPanel';
  *    按首项的移位下标去重；
  * F. `rangeChanged`：视口上下各加余量后的下标范围（移位空间），去重；
  * G. `firstItemIndex` 变化 → virtua `shift`；
- * H. 程序化滚动"进行中"标记。
+ * H. 程序化滚动"进行中"标记；
+ * I. 平滑定位：不用 virtua 自带的平滑滚动，自己管起跳方式与落点复核（原因见 I 段）。
  */
 const props = defineProps<VirtualListProps>();
 
 const emit = defineEmits<{
   atBottomStateChange: [atBottom: boolean];
+  /** 平滑定位（目标不是最后一项）落定；参数是目标此刻的数据下标。 */
+  landed: [index: number];
   rangeChanged: [range: VirtualListRange];
   startReached: [];
 }>();
@@ -77,8 +80,12 @@ watch(
 
 /* ------------------------ H. 程序化滚动进行中 ------------------------ */
 
+type Align = 'center' | 'end' | 'start';
+
 let scrollingInProgress = false;
 let smoothScrollInFlight = false;
+/** 进行中的程序化滚动是不是以最后一项为目标（只有这种才算"正在跟随输出"）。 */
+let scrollingToLast = false;
 let scrollingDeadline = 0;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -87,6 +94,8 @@ function endScrolling(): void {
   settleTimer = undefined;
   scrollingInProgress = false;
   smoothScrollInFlight = false;
+  scrollingToLast = false;
+  if (landing) scheduleLandingCheck();
 }
 
 function armSettle(ms: number): void {
@@ -95,22 +104,194 @@ function armSettle(ms: number): void {
   settleTimer = setTimeout(endScrolling, Math.min(ms, remaining));
 }
 
-function scrollToIndex(location: VirtualListLocation): void {
-  const list = listRef.value;
-  const count = props.data.length;
-  if (!list || count === 0) return;
-  const index = location.index === 'LAST' ? count - 1 : location.index;
-  const smooth = location.behavior === 'smooth';
+/** 滚动容器就是 VList 的根节点。 */
+function scrollerOf(list: VListHandle): HTMLElement | undefined {
+  return (list as unknown as { $el?: HTMLElement }).$el;
+}
+
+/** 把第 `index` 项按 `align` 摆好时的滚动位置（与 virtua 的算法一致，夹到可滚范围内）。 */
+function offsetFor(list: VListHandle, index: number, align: Align): number {
+  const viewport = list.viewportSize;
+  const size = list.getItemSize(index);
+  let offset = list.getItemOffset(index);
+  if (align === 'end') offset += size - viewport;
+  else if (align === 'center') offset += (size - viewport) / 2;
+  return Math.min(Math.max(offset, 0), Math.max(0, list.scrollSize - viewport));
+}
+
+function issueScroll(
+  list: VListHandle,
+  index: number,
+  align: Align,
+  smooth: boolean,
+  toLast: boolean,
+): void {
   scrollingInProgress = true;
   smoothScrollInFlight = smooth;
+  scrollingToLast = toLast;
   scrollingDeadline = Date.now() + VIRTUAL_LIST_TIMING.scrollingHardLimitMs;
   armSettle(
     smooth
       ? VIRTUAL_LIST_TIMING.smoothScrollTimeoutMs
       : VIRTUAL_LIST_TIMING.autoScrollSettleMs,
   );
-  // virtua 会在目标项测量完成前持续修正落点（非平滑约 150ms 内），不需要自己重试。
-  void list.scrollToIndex(index, { align: location.align ?? 'start', smooth });
+  if (smooth) {
+    scrollerOf(list)?.scrollTo({
+      behavior: 'smooth',
+      top: offsetFor(list, index, align),
+    });
+  } else {
+    // virtua 会在目标项测量完成前持续修正落点（约 150ms 内），不需要自己重试。
+    void list.scrollToIndex(index, { align, smooth: false });
+  }
+}
+
+/* ------------------------ I. 平滑定位的落点 ------------------------ */
+
+// virtua 自带的平滑滚动不用：它在滚动期间把所有位置补偿（途中的项被测量、头部前插）
+// 记成"待处理"，这笔账要等下一次用户滚动结束才结清；列表还没量到视口时它甚至不会起跳。
+// 实测的后果是时间线整屏空白、停在顶部时最早的消息滚不到。这里改成：
+//  - 目标已在"视口 ± 余量"内（途中的项都量过）→ 对滚动容器做原生平滑滚动；
+//  - 否则瞬时定位（原版是平滑滚过去，见对照文档「偏差」）；
+//  - 两种都记下目标，滚动停稳后复核落点：途中有项长高或前插把目标挤偏了，就补一次
+//    瞬时定位；
+//  - 落定之前不报触顶、不因离底而回底；用户自己一滚就放弃目标，不把人拽回去。
+interface Landing {
+  align: Align;
+  corrections: number;
+  /** 移位下标（数据下标 + firstItemIndex），头部前插后仍指向同一项。 */
+  target: 'LAST' | number;
+}
+
+const LANDING_TOLERANCE_PX = 1;
+const LANDING_MAX_CORRECTIONS = 2;
+const SCROLL_KEYS = new Set([
+  ' ',
+  'ArrowDown',
+  'ArrowUp',
+  'End',
+  'Home',
+  'PageDown',
+  'PageUp',
+]);
+
+let landing: Landing | null = null;
+let landingFrame: number | undefined;
+
+function clearLanding(): void {
+  landing = null;
+  if (landingFrame !== undefined) cancelAnimationFrame(landingFrame);
+  landingFrame = undefined;
+}
+
+function landingIndex(target: Landing): null | number {
+  const count = props.data.length;
+  const index =
+    target.target === 'LAST' ? count - 1 : target.target - props.firstItemIndex;
+  return index >= 0 && index < count ? index : null;
+}
+
+function isOffTarget(list: VListHandle, index: number, align: Align): boolean {
+  return (
+    Math.abs(offsetFor(list, index, align) - list.scrollOffset) >
+    LANDING_TOLERANCE_PX
+  );
+}
+
+// 复核推迟到下一帧：virtua 在滚动结束的同一轮里可能还有位置补偿没落到 DOM 上。
+function scheduleLandingCheck(): void {
+  if (landingFrame !== undefined) return;
+  landingFrame = requestAnimationFrame(() => {
+    landingFrame = undefined;
+    checkLanding();
+  });
+}
+
+function checkLanding(): void {
+  const list = listRef.value;
+  const current = landing;
+  // 又有程序化滚动在进行：等它结束时再来（endScrolling 会重新排一次复核）。
+  if (!list || !current || scrollingInProgress) return;
+  // 列表此刻量不到视口（被隐藏）：落点无从判断，留着目标，等下一次 resize 再复核。
+  if (list.viewportSize <= 0) return;
+  const index = landingIndex(current);
+  if (
+    index !== null &&
+    current.corrections < LANDING_MAX_CORRECTIONS &&
+    isOffTarget(list, index, current.align)
+  ) {
+    current.corrections += 1;
+    issueScroll(list, index, current.align, false, current.target === 'LAST');
+    return;
+  }
+  landing = null;
+  if (index !== null && current.target !== 'LAST') emit('landed', index);
+  scheduleStartReachedCheck();
+}
+
+function abandonLanding(): void {
+  if (!landing) return;
+  clearLanding();
+  // 浏览器不保证用户滚动能打断进行中的平滑动画（实测滚轮位移会被动画盖回去），显式停在当前位置。
+  if (smoothScrollInFlight) {
+    const el = listRef.value ? scrollerOf(listRef.value) : undefined;
+    el?.scrollTo({ behavior: 'instant', top: el.scrollTop });
+    endScrolling();
+  }
+  scheduleStartReachedCheck();
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (SCROLL_KEYS.has(event.key)) abandonLanding();
+}
+
+// 按在滚动条上时事件目标是滚动容器自己；点消息里的东西不算"用户在滚"。
+// 但 virtua 在滚动期间给内层容器加了 pointer-events: none，这时点消息，目标也是滚动
+// 容器自己，所以再看横坐标：落在内容区右侧的滚动条槽里才算。滚动条不占宽度
+// （悬浮式）时分不出来，按"用户在滚"处理。
+function handlePointerdown(event: PointerEvent): void {
+  const el = event.currentTarget as HTMLElement;
+  if (event.target !== el) return;
+  if (el.offsetWidth === el.clientWidth || event.offsetX >= el.clientWidth) {
+    abandonLanding();
+  }
+}
+
+function scrollToIndex(location: VirtualListLocation): void {
+  const list = listRef.value;
+  const count = props.data.length;
+  if (!list || count === 0) return;
+  const toLast = location.index === 'LAST';
+  const index = location.index === 'LAST' ? count - 1 : location.index;
+  const align = location.align ?? 'start';
+  // 上一次瞬时定位还没稳定：virtua 仍在按旧目标重试，原生滚动打不断它，会被拽回去。
+  const instantInFlight = scrollingInProgress && !smoothScrollInFlight;
+  clearLanding();
+  if (location.behavior !== 'smooth') {
+    issueScroll(list, index, align, false, toLast);
+    return;
+  }
+  landing = {
+    align,
+    corrections: 0,
+    target: toLast ? 'LAST' : index + props.firstItemIndex,
+  };
+  const mounted = measureRange();
+  const near =
+    mounted !== null && index >= mounted.start && index <= mounted.end;
+  if (
+    !near ||
+    instantInFlight ||
+    typeof scrollerOf(list)?.scrollTo !== 'function'
+  ) {
+    // 再发一次瞬时定位会顶替 virtua 手上的旧目标。
+    issueScroll(list, index, align, false, toLast);
+  } else if (isOffTarget(list, index, align)) {
+    issueScroll(list, index, align, true, toLast);
+  } else {
+    // 已经在位：不会有滚动事件，直接走复核收尾。
+    scheduleLandingCheck();
+  }
 }
 
 defineExpose({ scrollToIndex });
@@ -176,6 +357,8 @@ function updateRange(): void {
 }
 
 function checkStartReached(): void {
+  // 定位落定之前不报触顶：途中前插一页会和定位抢位置。落定（或放弃）后会补查一次。
+  if (landing) return;
   const measured = measureRange();
   if (!measured || measured.start !== 0) return;
   // 去重键是首项的移位下标：同一个首项只触发一次，前插后（下标变小）才会再触发。
@@ -216,9 +399,12 @@ function sample(): void {
     // C 的"武装"是一次性的：下一次贴底状态翻转就消费掉，不论方向。
     const armed = Date.now() < repinArmedUntil;
     repinArmedUntil = 0;
+    // 正在往别处定位（比如搜索条弹出把视口挤矮的同时跳到命中）：不回底。
+    const jumpingAway = landing !== null && landing.target !== 'LAST';
     if (
-      (reason === 'SIZE_INCREASED' && armed) ||
-      reason === 'VIEWPORT_HEIGHT_DECREASING'
+      !jumpingAway &&
+      ((reason === 'SIZE_INCREASED' && armed) ||
+        reason === 'VIEWPORT_HEIGHT_DECREASING')
     ) {
       scrollToIndex({ index: 'LAST', align: 'end', behavior: 'auto' });
     }
@@ -234,6 +420,8 @@ function handleResize(): void {
   if (scrollingInProgress && !smoothScrollInFlight) {
     armSettle(VIRTUAL_LIST_TIMING.autoScrollSettleMs);
   }
+  // 复核时列表量不到视口而留下的目标，视口回来后在这里补上。
+  if (landing && !scrollingInProgress) scheduleLandingCheck();
   sample();
 }
 
@@ -256,8 +444,10 @@ watch(
       repinArmedUntil = Date.now() + VIRTUAL_LIST_TIMING.repinWindowMs;
     } else {
       appliedCount = count;
+      // Virtuoso 的入参是"贴底或程序化滚动进行中"。这里只把"正滚向最后一项"算进去：
+      // 往别处定位的途中来了新消息，不该被当成贴底拉回去。
       const behavior = props.followOutput(
-        isAtBottom === true || scrollingInProgress,
+        isAtBottom === true || (scrollingInProgress && scrollingToLast),
       );
       if (behavior !== false) {
         scrollToIndex({ index: 'LAST', align: 'end', behavior });
@@ -273,6 +463,7 @@ onBeforeUnmount(() => {
   if (settleTimer !== undefined) clearTimeout(settleTimer);
   if (reportTimer !== undefined) clearTimeout(reportTimer);
   if (startTimer !== undefined) clearTimeout(startTimer);
+  if (landingFrame !== undefined) cancelAnimationFrame(landingFrame);
 });
 </script>
 
@@ -287,6 +478,10 @@ onBeforeUnmount(() => {
     @scroll="sample"
     @scroll-end="handleScrollEnd"
     @resize="handleResize"
+    @wheel.passive="abandonLanding"
+    @touchstart.passive="abandonLanding"
+    @keydown="handleKeydown"
+    @pointerdown="handlePointerdown"
   >
     <template #default="{ item, index }">
       <slot

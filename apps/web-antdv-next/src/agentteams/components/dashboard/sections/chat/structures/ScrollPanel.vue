@@ -249,6 +249,7 @@ function dataIndexOf(index: number): number {
       @at-bottom-state-change="handleAtBottomChange"
       @range-changed="handleRangeChanged"
       @start-reached="handleStartReached"
+      @landed="highlightIndex"
     >
       <template #itemContent="{ index, item }">
         <div

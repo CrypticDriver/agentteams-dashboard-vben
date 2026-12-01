@@ -8,7 +8,7 @@
 - `C/ChatStore.tsx`、`C/index.ts`、`C/agent-conversation.module.css`
 - 测试：`ChatRoom.test.tsx`、`ChatSection.test.tsx`、`ChatPanel.test.tsx` 共 3 个源测试文件。
 
-6 个源文件全部已转写，没有 `未转写` 项。源测试 38 条全部迁移（13 + 23 + 2），没有补充用例。本批是聊天模块的装配批，**做了真实浏览器实测**（无头 Chromium + 模拟后端），结果见文末「浏览器实测记录」；实测中发现的已落地组件问题见「共享层问题」，都没有改别人的文件，其中 3 项在 `ChatRoom.vue` 里绕开。
+6 个源文件全部已转写，没有 `未转写` 项。源测试 38 条全部迁移（13 + 23 + 2），没有补充用例。本批是聊天模块的装配批，**做了真实浏览器实测**（无头 Chromium + 模拟后端），结果见文末「浏览器实测记录」；实测中发现的已落地组件问题见「共享层问题」，本批交付时都没有改别人的文件，其中 3 项当时在 `ChatRoom.vue` 里绕开；之后主控在虚拟列表适配层把 1、8、9、11、12 从根上改掉，三处绕开已撤（见「共享层问题」）。
 
 ## 对外接口差异
 
@@ -106,11 +106,11 @@
 | 同上 | 同上 | `messagesLoadError`：401 / `M_UNKNOWN_TOKEN` →「登录已过期，请重新登录后再试」；403 →「当前登录账号不在该房间，或无权读取消息」；404 →「房间不存在或已被删除」；429 →「刷新过于频繁，请稍后重试」；其它 →「消息加载失败：…」。关闭按**错误实例**记，新的失败会重新出条 | 已转写 | — |
 | 同上 | 同上 | `allEvents`（各页 `chunk` 拼接）、`senderStatusMap`（心跳状态 + typing + 最后发言时间 + `sessionTick`）、`chatIr = assembleChatTimeline(formatMatrixEvents(…))` | 已转写 | — |
 | 同上 | 同上 | `threadRoots`：`detached` 的根一定列出；没有回复的不列；参与者全是 Worker 的不列（纯 Worker 话题留在时间线） | 已转写 | 实测：B3b |
-| 同上 | 同上 | `loadMore`：有更早一页且不在请求中才 `fetchNextPage` | 已转写-有偏差 | 时间线的 `loadMore` 事件接的是 `loadMoreWhenSettled`（绕开共享层问题 11，见「偏差」4）；搜索条的 `onLoadEarlier` 仍直接接 `loadMore` |
+| 同上 | 同上 | `loadMore`：有更早一页且不在请求中才 `fetchNextPage` | 已转写 | 时间线的 `loadMore` 事件与搜索条的 `onLoadEarlier` 都直接接 `loadMore` |
 | 同上 | 同上 | `roomMembers`：优先 members 接口（`state_key` 为成员），其次 state 接口，再次 `members` prop；只要 `join` | 已转写 | — |
 | 同上 | 同上 | `markAllRead(targetOverride?)`：目标 = 最新原始事件；回执目标 = 最新顶层事件；与已读位置相同或请求在途时跳过；先乐观清侧栏未读，再发 `m.read` 回执与 `m.fully_read`；`M_BAD_JSON` 静默 | 已转写 | 单测 3 条覆盖 |
 | 同上 | 同上 | 新消息 effect：末条变了且贴底 → `scrollToBottom({ smooth: false })`；否则「N 条新消息」计数累加；只前插更早一页不动计数 | 已转写-有偏差 | 用 `afterChildEffects`（`nextTick`）排到子组件 effect 之后（见「偏差」2） |
-| 同上 | 同上 | 首开落位 effect：消息与已读位置都就绪后只跑一次；已读位置落后于最新一条 → `scrollToItem('read-marker-<id>')`，否则落底 | 已转写-有偏差 | 同上；分割线落位再推迟到双 `requestAnimationFrame`（绕开共享层问题 1，见「偏差」3） |
+| 同上 | 同上 | 首开落位 effect：消息与已读位置都就绪后只跑一次；已读位置落后于最新一条 → `scrollToItem('read-marker-<id>')`，否则落底 | 已转写-有偏差 | 同上（只有 effect 顺序这一处偏差） |
 | 同上 | 同上 | `useOutboundMessages` / `useFileUpload` 接线（本地气泡、系统提示、重试、上传后发 `m.image` / `m.file`） | 已转写 | 实测：A2、A3、A4 |
 | 同上 | 同上 | `handleSend`：`membershipDenied` 短路；正文与文件引用都空则不发；只有文件引用时正文为「引用 N 个工作空间文件」；`/me`、`/shrug` 解析；Leader 房且没有显式 @ 时自动 @ 第一个 Worker；传了 `onSendMessage` 则只调它并清草稿；否则 `sendOutbound` + 停 typing + 清草稿 / 提及 / 回复 | 已转写 | — |
 | 同上 | 同上 | `handleInputChange`：写草稿；有内容发 typing，空则停 | 已转写 | — |
@@ -120,7 +120,7 @@
 | 同上 | 同上 | `handleReply`：设回复对象并定位到被回复的消息，定位不到则平滑回底；回复条「回复 <名>:」+ 前 80 字 + 关闭 | 已转写 | — |
 | 同上 | 同上 | `handleCopy`：`useCopyToClipboard({ resetMs: 1600 })`，把成功与否返回给气泡 | 已转写 | — |
 | 同上 | 同上 | 房间内搜索：挂载时与 `hashchange` 时消费 `?q=` 深链并打开搜索条；Ctrl / ⌘+F 打开并拦掉浏览器查找；搜索条按 `deepLinkTerm ?? 'manual'` 做 key；关闭时清深链词 | 已转写 | `hashchange` 换成 `router-bridge` 的 `onHashChange`。实测：B3d、B3e |
-| 同上 | 同上 | `messageIndexRef`（eventId → 下标，跨 await 读最新值）+ `handleRevealEvent`（不在已加载消息里返回 false，否则 `scrollToEvent`） | 已转写-有偏差 | 下标表是普通变量，由 post watcher 维护；`handleRevealEvent` 在布局稳定后补发一次定位（绕开共享层问题 8，见「偏差」5） |
+| 同上 | 同上 | `messageIndexRef`（eventId → 下标，跨 await 读最新值）+ `handleRevealEvent`（不在已加载消息里返回 false，否则 `scrollToEvent`） | 已转写 | 下标表是普通变量，由 post watcher 维护 |
 | 同上 | 同上 | `handleEditSubmit`（只许改自己的）、`handleDelete`（本地 / 失败消息直接丢；自己的消息 `window.confirm('确定删除这条消息吗？此操作不可撤销。')` 后撤回，失败出错误条）、`handleResendLocal`、`handleCancelLocal` | 已转写 | `window.confirm` 处加了一行 oxlint disable |
 | 同上 | 同上 | `handleSendConfirmation(content, sender?, eventId?, answer?)`：`membershipDenied` 时返回 false；否则带 `m.reference` 与可选 `answer` 发出 | 已转写 | 单测 1 条覆盖 |
 | 同上 | 同上 | `useWorkerFileOptions` 接线；`fileRefTarget`（选中 Worker 的私有空间，否则团队共享空间）；`handleOpenWorkerFiles`（气泡「查看工作目录」→ 选中该 Worker 并开文件面板）；`handleOpenThread`；`handleTogglePanel`（同一个再点 = 收起） | 已转写 | — |
@@ -148,9 +148,9 @@
 
 1. **provider 改成直接 provide**：`ChatSection` 用 `provideChatStore()` 与 `provide(RUNTIME_MAP_KEY, …)`，不再包 `<ChatProvider>` / `<RuntimeMapProvider>`（入口必须单根）。
 2. **effect 顺序**：React 的 effect 子先父后，Vue 的 post watcher 父先子后。`ChatRoom` 的「新消息」与「首开落位」两个 effect 原版都排在 `ScrollPanel` 首屏落位之后，目标用 `afterChildEffects`（`nextTick`）让到本轮 flush 结束再跑。`ChatSection` 的两个 effect 合成一个 watcher（见对照表）。
-3. **首开落到未读分割线推迟两帧**（`afterFirstLayout`，绕开共享层问题 1）：不推迟的话，带未读的房间首开后一滚轮时间线整片空白。
-4. **程序化滚动停稳前不加载更早一页**（`loadMoreWhenSettled`，绕开共享层问题 11）：时间线报「触顶」时，如果最近 600ms 内有滚轮 / 触摸 / 键盘输入（用户自己在滚），立即加载，与原版时机相同；否则等滚动停稳 250ms 再加载。影响：点时间线刻度或搜索跳到很靠前的位置时，更早一页会在到达后约 250ms 才开始加载；拖滚动条触顶也会晚约 250ms（拖动不产生滚轮 / 触摸 / 键盘事件）。不覆盖的情形：请求已经在途时再点刻度；搜索条自己的 `onLoadEarlier` 前插。
-5. **搜索定位补发一次**（`handleRevealEvent`，绕开共享层问题 8）：命中列表出现使时间线视口变矮，贴底状态下列表会立刻重新钉底，把刚发起的平滑定位打断；目标在布局稳定后对同一条再定位一次。
+3. **远距离定位是瞬时到位，不是平滑滚过去**：点时间线刻度、搜索跳到命中、回复定位、「N 条新消息」回底，目标已在渲染范围内（当前视口上下约 600px）时用浏览器原生平滑滚动，与原版观感一致；目标在更远处时直接跳到位（实测约 0.1s），原版是一路平滑滚过去。原因：`virtua` 的平滑滚动会把途中的位置修正全部压到下一次用户滚动才落地，是共享层问题 1、9、11 的共同根源，适配层不再使用它。高亮从到达时起算 1.8s（原版从点击起算）。
+4. （已撤）原为「程序化滚动停稳前不加载更早一页」（`loadMoreWhenSettled`）。适配层现在在定位落定前不报「触顶」，落定后补报一次；用户自己滚到顶的加载时机与原版相同，不再有 250ms 延迟。
+5. （已撤）原为「搜索定位补发一次」。适配层在「正往别处定位」时不再因视口变矮而回底，定位结束后自己复核落点（偏了最多补两次瞬时定位）。
 6. `useSyncExternalStore` → `ref` + `matchMedia` 监听；`[...rooms].sort` → `toSorted`；`messageIndexRef` → 普通变量；`chatLayoutRef` 与一个空分支没有保留。
 7. 测试写法：原版 `@testing-library/react`，本仓库没有对应库，查询按角色 / 可访问名在测试文件内写等价实现；原版同步断言的地方目标要先 `await` 一轮刷新（用例加了 `async`），断言内容不变。
 8. `agent-conversation.module.css` 的声明顺序被 stylelint 重排并加了一行 disable；`handleDelete` 的 `window.confirm` 加了一行 oxlint disable。
@@ -181,22 +181,22 @@
 
 ## 共享层问题
 
-都**没有改别人的文件**，本批没有做任何「最小修复」。1、8、11 三项在 `ChatRoom.vue` 里绕开。
+本批交付时都**没有改别人的文件**，1、8、11 三项当时在 `ChatRoom.vue` 里绕开。之后主控重写了 `ScrollPanel-virtual-list.vue` 的定位部分（对照见 [C4d2](./C4d2-chat-structure.md)「适配层」H、I），1、8、9、11、12 已修，`ChatRoom.vue` 里的三处绕开（`afterFirstLayout`、`loadMoreWhenSettled`、`handleRevealEvent` 补发）已撤，回归结果见「主控复核」。
 
 | # | 位置 | 现象 | 建议改法 | 本批处理 |
 | --- | --- | --- | --- | --- |
-| 1 | `C/structures/ScrollPanel-virtual-list.vue:103` | 列表还没量到视口高度时收到平滑 `scrollToIndex`，virtua 把后续位置修正一直压着不落地：带未读的房间首开后滚轮一动，时间线整片空白 | `const smooth = location.behavior === 'smooth' && list.viewportSize > 0;`（没量到视口就退成瞬时） | `afterFirstLayout` 绕开 |
+| 1 | `C/structures/ScrollPanel-virtual-list.vue` | 列表还没量到视口高度时收到平滑 `scrollToIndex`，virtua 把后续位置修正一直压着不落地：带未读的房间首开后滚轮一动，时间线整片空白 | 没量到视口就退成瞬时 | **已修**：不再使用 virtua 的平滑滚动；目标不在已渲染范围内（含没量到视口）一律瞬时定位 |
 | 2 | 登录跳转（不在聊天目录） | 未登录时带 `?room=…&q=…` 进入，登录后 `room` 参数丢失，`q` 保留。原因：路由桥是应用级的，登录前就把 `?room=` 收进 store 并从地址里去掉，登录后的整页刷新把它丢了；原版登录前不挂外壳，没有这个问题 | 登录回跳时原样带回完整查询串 | **已修**（本批之后由主控改 `shell/entry-gate.ts`：门没放行时把房间写回地址，`reloadEntry()` 刷新前再写一次；4 条单元测试 + 浏览器复核，见「主控复核」） |
 | 3 | markdown 渲染（C4a） | KaTeX 样式表没有引入 | 原版同；要修的话在聊天入口引入 `katex/dist/katex.min.css` | 未处理（照搬） |
 | 4 | markdown 渲染（C4a）/ 宿主样式 | 原版没有 hljs 主题；目标受宿主的浅色 hljs 样式影响，深色模式下关键字对比度偏低 | 在 `.conversation` 作用域内给 hljs 标记定一套跟随主题的颜色，或隔离宿主样式 | 未处理 |
 | 5 | `C/hooks/useOutboundMessages.ts:149`、`hooks/use-matrix.ts`、`lib/matrix-api.ts:549` | `m.mentions` 没有发出 | 原版同；发送参数里带上 `mentions` 并写进 content | 未处理（照搬） |
 | 6 | `lib/a2ui`、mermaid 渲染 | a2ui 卡片排在同一条消息的文本之前（未与原版对拍）；mermaid 渲染失败后 `body` 下残留临时节点 | 对拍原版的块顺序；失败时清理 `#d<id>` 节点 | 未处理 |
 | 7 | 宿主集成 | 窄屏上下文抽屉的遮罩 `z-30` 盖不住宿主 Vben 的侧边菜单 | 宿主侧菜单层级或遮罩层级统一约定 | 未处理（类名逐字照搬） |
-| 8 | `ScrollPanel-virtual-list.vue` `sample()` 219–224 | 视口变矮导致离底时无条件回底，会打断同一轮里刚发起的平滑定位（高亮了但没滚过去） | 平滑滚动进行中（`smoothScrollInFlight`）跳过这次回底 | `handleRevealEvent` 补发绕开 |
-| 9 | `ScrollPanel-virtual-list.vue` 平滑定位结束处 | 定位结束后不复核落点：途中上方的项异步长高（实测工作流卡片 500 → 714px），目标偏出 215px 落在可视区外 | `handleScrollEnd` 时对尚未就位的定位目标补一次非平滑 `scrollToIndex` | 未绕开（B3d 那 1 条失败） |
+| 8 | `ScrollPanel-virtual-list.vue` `sample()` | 视口变矮导致离底时无条件回底，会打断同一轮里刚发起的平滑定位（高亮了但没滚过去） | 定位进行中跳过这次回底 | **已修**：正往「非末条」目标定位时不回底 |
+| 9 | `ScrollPanel-virtual-list.vue` 定位结束处 | 定位结束后不复核落点：途中上方的项异步长高（实测工作流卡片 500 → 714px），目标偏出 215px 落在可视区外 | 滚动结束时对尚未就位的目标补一次瞬时定位 | **已修**：滚动结束后的下一帧复核落点，偏差超过 1px 就补一次瞬时定位，最多两次；用户自己滚（滚轮 / 触摸 / 翻页键 / 拖滚动条）即放弃目标 |
 | 10 | 同上（观察） | 贴底时长高 / 视口变矮不足 100px 不重钉 | 语义与原版一致，不建议改 | — |
-| 11 | `ScrollPanel-virtual-list.vue` `checkStartReached` 178–187、数据 watcher 251–270 | **严重**。平滑定位途中照常报「触顶」，更早一页在途中前插：数据 watcher 在 `scrollingInProgress` 时把 `followOutput` 入参当 true，约 900ms 后把列表拉回底部；virtua 把前插的位置补偿压进待处理跳转不落地，时间线整屏空白、最早的消息滚不到 | `checkStartReached` 在 `smoothScrollInFlight` 时直接返回（不记去重键），在 `handleScrollEnd` / `endScrolling` 之后补一次 `scheduleStartReachedCheck()` | `loadMoreWhenSettled` 绕开（覆盖范围见「偏差」4） |
-| 12 | `C/structures/ScrollPanel.ts` `HIGHLIGHT_MS = 1800`（观察） | 远距离跳转：virtua 起跳前要挂载并测量途中的项（0.3–0.5s），滚动约 1.5s，高亮 1.8s 从点击起算，到达前后就过期 | 高亮从到达时起算，或远距离改瞬时跳转 | 未处理（原版同为 1800ms，原版未实跑） |
+| 11 | `ScrollPanel-virtual-list.vue` `checkStartReached`、数据 watcher | **严重**。平滑定位途中照常报「触顶」，更早一页在途中前插：数据 watcher 在 `scrollingInProgress` 时把 `followOutput` 入参当 true，约 900ms 后把列表拉回底部；virtua 把前插的位置补偿压进待处理跳转不落地，时间线整屏空白、最早的消息滚不到 | 定位途中不报触顶，结束后补报 | **已修**：定位落定前不报「触顶」，落定后补查一次；只有「正滚向末条」才按贴底算 `followOutput`；定位目标按移位下标记，途中前插不会跑偏 |
+| 12 | `C/structures/ScrollPanel.ts` `HIGHLIGHT_MS = 1800`（观察） | 远距离跳转：virtua 起跳前要挂载并测量途中的项（0.3–0.5s），滚动约 1.5s，高亮 1.8s 从点击起算，到达前后就过期 | 高亮从到达时起算，或远距离改瞬时跳转 | **已修**：两样都做了——远距离改瞬时；适配层在落定时发 `landed`，`ScrollPanel.vue` 收到后把高亮重新计时 |
 
 ## 测试对照
 
@@ -210,7 +210,7 @@
 
 ## 需要主控或其他任务配合
 
-- 共享层问题 11、9、1、8 建议在 `ScrollPanel-virtual-list.vue` 里按上表改；改完后 `ChatRoom.vue` 里的 `loadMoreWhenSettled`、`afterFirstLayout`、`handleRevealEvent` 的补发可以撤掉（撤之前请重跑 B4 与 B3d）。
+- 共享层问题 1、8、9、11、12 已由主控在 `ScrollPanel-virtual-list.vue` / `ScrollPanel.vue` 里改掉，`ChatRoom.vue` 里的 `loadMoreWhenSettled`、`afterFirstLayout`、`handleRevealEvent` 补发已撤，撤后重跑了 A1、B3、B4 与新增的 D1。
 - 共享层问题 2（登录回跳丢 `room`）已由主控在 `shell/entry-gate.ts` 修掉。
 - `README.md` 总表里 C4e 一行已由主控更新。
 - 本批没有改名下文件以外的任何文件，没有新增依赖。
@@ -242,7 +242,7 @@
 | B3d 房间内搜索 | 21/22 | 否 | 通过：Ctrl+F 打开并聚焦；1 个字不检索；命中计数与 `<mark>`；自动跳第 1 条并高亮；Enter / Shift+Enter / ↑↓ / 按钮 / 点列表项；读屏播报；高亮 1.8s 消失；无命中提示；服务端关闭检索时明示降级并给本地命中；Esc 与按钮关闭；重开为空条；命中在更早历史时自动翻页并跳过去、提示出现又消失、不空白。**失败 1**：Enter 跳第 2 条命中时，途中工作流卡片异步长高（500 → 714px），目标偏 215px 落在可视区外，再按一次即准（共享层问题 9） | `b3-40…45` |
 | B3e 搜索深链 | 通过 4/4 | 否 | 已登录带 `?room=…&q=` 进入：搜索条自动打开、预填、立即检索并跳到命中；关掉后 Ctrl+F 是空条。观察：mermaid 晚渲染会把定位目标推出可视区（实测 417px）；未登录带参进入登录后 `room` 丢失（共享层问题 2）；刷新后地址里残留的 `?q=` 会再次打开搜索条（模块级记忆随刷新清空；原版源码同样如此，未实跑核对） | `b3-50` |
 | B4a 首屏落位与贴底跟随 | 15/18 | 否 | 通过：带 8 条未读首开时分割线出现过、停在第一条未读附近、滚轮不空白；已读后重进落底；刷新落底；贴底时来 1 条 / 连续 4 条 / 流式每次长高 >100px 都跟到底；离底时来消息位置不动并累加「N 条新消息」，点它或自己滚回底部后消失。**记录用 3 条（按失败计）**：首开稳定后分割线已消失（原版打开即推进已读）；流式小步长高（<100px）不严格贴底（在阈值内）；输入框长高 54px 后不严格贴底（在阈值内） | `b4-01…05` |
-| B4b 向上翻页、时间线轨道与跳转 | 20/21 | 是（含 `loadMoreWhenSettled`） | 通过：滚到顶自动加载直到「已经到最早的消息了」；每次前插可见内容不跳（≤2px）；全程无大片空白帧；轨道加宽刻度随视口移动；悬停预览卡；点刻度平滑跳转并居中（±40px）+ 读屏播报；跳第 1 格 / 末格；近距离跳转到达时带高亮；跳转后立刻滚轮不空白；跳转途中来新消息不被拉回底部并出「1 条新消息」；只加载最近一页时点第 1 格：目标可见、不空白、随后自动加载更早一页且不被拉回底部。**记录用 1 条（按失败计）**：远距离跳转到达时高亮已过期（共享层问题 12） | `b4-10…16` |
+| B4b 向上翻页、时间线轨道与跳转 | 20/21 | 是（含 `loadMoreWhenSettled`） | 通过：滚到顶自动加载直到「已经到最早的消息了」；每次前插可见内容不跳（≤2px）；全程无大片空白帧；轨道加宽刻度随视口移动；悬停预览卡；点刻度平滑跳转并居中（±40px）+ 读屏播报；跳第 1 格 / 末格；近距离跳转到达时带高亮；跳转后立刻滚轮不空白；跳转途中来新消息不被拉回底部并出「1 条新消息」；只加载最近一页时点第 1 格：目标可见、不空白、随后自动加载更早一页且不被拉回底部。**记录用 1 条（按失败计）**：远距离跳转到达时高亮已过期（共享层问题 12；适配层改完后已通过，见「主控复核」） | `b4-10…16` |
 
 ### C 只读与可见范围
 
@@ -275,6 +275,20 @@
 - **与别的浏览器任务并发跑时**，B3d「命中在更早的历史里：自动翻页并跳过去」「跳到远处命中后时间线不空白」各失败过一次，单独重跑通过。现象与共享层问题 11 没被绕开的那种情形（搜索条 `onLoadEarlier` 前插与平滑定位重叠）一致，说明它在机器慢的时候会露出来。
 - **开发服务器的环境问题**（与转写代码无关）：几个 vite 开发服务器共用 `node_modules/.vite` 的依赖预构建缓存，长时间开着的那个在别的服务器重新预构建后，对 mermaid 的懒加载分块回 404，流程图渲染不出来；重启该开发服务器即好。生产构建不受影响。
 
+**适配层改完、`ChatRoom.vue` 三处绕开撤掉之后**（共享层问题 1、8、9、11、12），在同一套服务上重跑受影响的脚本：
+
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| A1 进房与深链 | 28/28 | 无变化 |
+| B3（a–e 合并） | 66/66 | 此前失败的「跳到第 2 条命中后目标在可视区内」已过（共享层问题 9） |
+| B4a 首屏落位与贴底跟随 | 15/18 | 无变化，3 条仍是「记录用」（阈值内不严格贴底、分割线随已读消失，均与原版语义一致） |
+| B4b 向上翻页、轨道与跳转 | 21/21 | 此前按失败计的「远距离跳转到达时高亮还在」已过：三次远距离跳转（位移 1.2–2 万 px）约 0.07s 到位，高亮从到达起算 |
+| D1 近距离平滑定位（新增，`d1.mjs`） | 9/9；CPU 降速 4 倍 9/9 | 搜索相邻命中逐条跳 8 步：每步位移 114–171px、途中 5–10 个中间位置（原生平滑）、目标居中、到达后高亮 ≥1s；高亮落定后约 1.8s 消失；远距离命中瞬时到位；**平滑途中滚轮：停在用户滚到的位置，不被拉回目标**；打断后继续滚不空白 |
+
+D1 第一次跑时「平滑途中滚轮」失败：滚轮位移被进行中的平滑动画盖回去（浏览器行为，原版用的也是原生平滑滚动，推测同样如此，未对拍）。适配层现在在用户输入时把动画停在当前位置，重跑通过。
+
+之后对适配层做了一轮独立代码审查，改了三处：滚动期间点在消息上不再被当成「用户在滚」；上一次瞬时定位还没稳定时来的平滑请求改走瞬时定位；复核时列表被隐藏就留着目标、显示后再复核。这三处在浏览器里不容易稳定触发，各有单元测试盯着（见 [C4d2](./C4d2-chat-structure.md) 测试对照）；改完后 A1 以外的上表各项（B3、B4a、B4b、D1 常速与降速）和聊天端到端用例 8 条重跑，结果与上表一致。
+
 共享层问题 2 的修复复核：未登录打开 `workbench/teams?room=<登录页重构>&q=hello`，登录页上地址仍带 `room`，在登录页按 F5 后仍在，登录后进入「登录页重构」房间；从 `workbench/space` 带团队房深链进入同样能跨视图落位。
 
 ## 未验证
@@ -283,8 +297,8 @@
 2. 上传失败后的「重试」、粘贴上传、点「选择文件」走系统文件选择器：没测（上传用的是给 input 直接设文件与拖拽两条路径）。
 3. **原版没有实际跑起来**：凡写「原版如此 / 原版同」的结论都是源码对照，没有与原版做同场景对拍。
 4. 「viewer 进入房间后只读」无法直接验证：模拟后端没有「level 1 且已加入团队房」的账号，改用故障注入验了 `membershipDenied` 分支。
-5. `loadMoreWhenSettled` 对触摸滚动、键盘滚动（PageUp / Home）触顶的加载时机，以及拖滚动条触顶晚约 250ms：只按代码分析，没有实测；实测覆盖的是滚轮与程序化跳转。
-6. 请求已在途时再点时间线刻度、搜索条 `onLoadEarlier` 前插与平滑定位重叠：共享层问题 11 在这两种情形下没有被绕开，也没有实测其表现。
+5. （不再适用）`loadMoreWhenSettled` 已撤，触顶加载不再区分输入方式。触摸滚动、键盘滚动（PageUp / Home）、拖滚动条打断定位的分支只有单元测试，浏览器里实测的是滚轮。
+6. 请求已在途时再点时间线刻度：适配层改完后按代码分析不再有问题（定位目标按移位下标记，前插不影响落点），没有单独做浏览器实测；搜索条 `onLoadEarlier` 前插后跳转由 B3d「命中在更早的历史里」覆盖。
 7. 真实后端（Matrix homeserver + Controller）下的表现：全部实测基于模拟后端。模拟后端的自动回复节拍（500 / 400ms）小于客户端 1s 的同步节拍，占位消息与首次编辑经常合在同一批到达，「占位 → 首次编辑」的中间态覆盖有限。
 8. 真实移动设备与 Safari / Firefox：只跑了无头 Chromium；窄屏用的是桌面浏览器缩小视口。
 9. 屏幕阅读器实际朗读：只核对了 `aria-*` / `role` 与播报节点的文本。

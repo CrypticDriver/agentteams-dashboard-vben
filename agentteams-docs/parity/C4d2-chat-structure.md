@@ -100,7 +100,7 @@
 
 ### ScrollPanel 虚拟列表适配层（原版由 react-virtuoso 提供的行为）
 
-原版直接用 `react-virtuoso` 的 `<Virtuoso>`。目标仓库的虚拟列表库是 `virtua`（已有依赖，没有新增），它只提供虚拟化和「前插时保持位置（`shift`）」；下面这些 Virtuoso 自带、且原版聊天行为依赖的语义，由 `ScrollPanel-virtual-list.vue` 按 react-virtuoso 4.18 的源码语义复现。**这一节全部只在 jsdom 里用可控几何的替身验证过判定与时序，没有在真实浏览器里验证过滚动效果。**
+原版直接用 `react-virtuoso` 的 `<Virtuoso>`。目标仓库的虚拟列表库是 `virtua`（已有依赖，没有新增），它只提供虚拟化和「前插时保持位置（`shift`）」；下面这些 Virtuoso 自带、且原版聊天行为依赖的语义，由 `ScrollPanel-virtual-list.vue` 按 react-virtuoso 4.18 的源码语义复现。本批交付时这一节只在 jsdom 里用可控几何的替身验证过判定与时序；真实浏览器里的滚动效果由房间批次实测（[C4e](./C4e-chat-room.md)「浏览器实测记录」B3、B4、D1）。实测后 H 重写、新增 I。
 
 | 源文件 | 目标文件 | 功能点 / 交互（逐条） | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
@@ -111,7 +111,8 @@
 | react-virtuoso（`startReached`） | 同上 | E. 首项进入「视口 + 上方 600px」→ 经 200ms 尾随节流后发 `startReached`；同一个首项（按首项的移位下标）只发一次，前插后首项换了仍在顶部 → 再发一次 | 已转写-有偏差 | 去重发生在调用方「还有上一页 / 没在加载」判断之前（原版如此，见「同原版的问题行为」） |
 | react-virtuoso（`rangeChanged` / `increaseViewportBy`） | 同上 | F. 上报「视口上下各加 600px」后的首尾下标（移位空间），范围不变不重复上报 | 已转写-有偏差 | 下标用 virtua 的 `findItemIndex` 算；列表还没量到视口高度前不上报 |
 | react-virtuoso（`firstItemIndex`） | 同上 | G. `firstItemIndex` 变化的那一次渲染给 virtua 传 `shift=true`（前插保持视口位置），提交后回到 false（尾部追加不按前插处理） | 已转写-有偏差 | virtua 在 `data.length` 的 pre watcher 里读 `shift`，所以用「与上次已提交值不同」的 computed + post watcher 记账，保证同一次渲染里为 true |
-| react-virtuoso（`scrollToIndex` / 内部 `scrollingInProgress`） | 同上 | H. `scrollToIndex({ index, align, behavior })` 翻成 virtua 的 `scrollToIndex(index, { align, smooth })`（`'LAST'` = 最后一项，缺省对齐 `start`、瞬时）；期间置「程序化滚动进行中」：瞬时滚动在列表稳定 150ms 后结束（期间每次尺寸变化续期），平滑滚动在 virtua `scrollEnd` 或 1000ms 兜底时结束，硬上限 1200ms | 已转写-有偏差 | 复位时机是近似：Virtuoso 以目标项测量完成 / 滚动到位为准，这里以定时器和 `scrollEnd` 为准 |
+| react-virtuoso（`scrollToIndex` / 内部 `scrollingInProgress`） | 同上 | H. `scrollToIndex({ index, align, behavior })`（`'LAST'` = 最后一项，缺省对齐 `start`、瞬时）。瞬时：virtua 的 `scrollToIndex(index, { align, smooth: false })`。平滑：目标已在渲染范围内 → 滚动容器的原生 `scrollTo({ behavior: 'smooth' })`；不在（或还没量到视口）→ 退成瞬时。期间置「程序化滚动进行中」：瞬时在列表稳定 150ms 后结束（期间每次尺寸变化续期），平滑在 `scrollEnd` 或 1000ms 兜底时结束，硬上限 1200ms。只有「正滚向最后一项」才按贴底算 `followOutput` | 已转写-有偏差 | 不使用 virtua 的平滑滚动（它把途中的位置修正压到下一次用户滚动才落地）。远处目标瞬时到位，Virtuoso 是一路平滑滚过去（见「偏差」3）。复位时机是近似：Virtuoso 以目标项测量完成 / 滚动到位为准，这里以定时器和 `scrollEnd` 为准 |
+| （原版无对应：Virtuoso 内部在目标项测量完成后自行修正落点） | 同上 | I. 平滑定位的落点复核：滚动结束后的下一帧量目标位置，偏差超过 1px 就补一次瞬时定位，最多两次；落定后对「非末条」目标发 `landed(下标)`（`ScrollPanel.vue` 用它把高亮重新计时 1800ms）。定位落定前不报「触顶」、视口变矮也不回底，落定后补查一次触顶。目标按移位下标记，途中前插一页不影响落点。用户自己滚（滚轮、触摸、方向 / 翻页 / Home / End / 空格键、按住滚动条）即放弃目标；此时平滑动画还在途就把它停在当前位置。滚动期间点在消息上不算用户在滚（按横坐标区分滚动条槽与内容区；滚动条不占宽度时分不出来，按用户在滚处理）。上一次瞬时定位还没稳定时来的平滑请求改走瞬时定位（原生滚动打不断 virtua 对旧目标的重试）。复核时列表量不到视口（被隐藏）就留着目标，视口回来后再复核 | 补充 | 浏览器实测：B3d、B4b、D1（C4e） |
 | react-virtuoso（`computeItemKey` / `itemContent`） | 同上 | 项的 key 取 `computeItemKey(移位下标, item)`；`itemContent` 插槽的 `index` 在移位空间 | 已转写 | virtua 取默认插槽唯一根节点的 key，所以 VList 的默认插槽里只有 `<slot>` 一个节点（有单测盯着）。`<slot :key>` 的 key 同时会作为插槽 prop 传出，类型里因此多一个 `key?` |
 | react-virtuoso（scroller 根节点） | 同上 | 根容器 `tabindex="0"` + `outline-none`（Virtuoso 的 scroller 可聚焦、可用键盘滚动） | 已转写 | — |
 
@@ -220,7 +221,7 @@
 
 1. **虚拟列表库不同**：原版 `react-virtuoso`，目标 `virtua` + 自写适配层（`ScrollPanel-virtual-list.vue`，原版没有对应文件）。贴底判定、跟随、重钉、触顶、范围上报的语义按 Virtuoso 源码复现，但采样点与复位时机是近似（对照表「适配层」A–H 的备注）。
 2. **重钉窗口的武装条件**：React 版任何「条数不变的重渲染」都会武装 100ms 窗口；Vue 版只在 `data` 引用变化时武装。
-3. **「程序化滚动进行中」的复位**：瞬时滚动以「列表稳定 150ms」为准、平滑滚动以 virtua `scrollEnd` 或 1000ms 兜底为准、硬上限 1200ms；Virtuoso 以目标项测量完成为准。影响的是「跳转途中来新消息时 `followOutput` 的入参」。
+3. **定位的方式与复位**：近处目标（已在渲染范围内）原生平滑滚动，远处目标瞬时到位——Virtuoso 是一律平滑滚过去；高亮从到达时起算 1800ms（原版从点击起算）。瞬时滚动以「列表稳定 150ms」为准、平滑滚动以 `scrollEnd` 或 1000ms 兜底为准、硬上限 1200ms；Virtuoso 以目标项测量完成为准。影响的是「跳转途中来新消息时 `followOutput` 的入参」。
 4. **`shift` 的边界**：「头部增删 + 尾部追加」发生在同一次渲染时，virtua 把全部长度差都算到头部（Virtuoso 按 `firstItemIndex` 的差值算）。翻页与新消息恰好同帧到达时位置可能偏一条消息的高度。
 5. **首屏**：virtua 没量到视口高度之前，适配层不报范围、不触发触顶；Virtuoso 首屏也要等测量，但具体帧不同。
 6. `ScrollPanel.scrollToBottom` 的签名从「对象默认参数」改成「可选参数 + 内部缺省」，三种调用方式结果相同。
@@ -242,7 +243,7 @@
 
 ### 未验证（jsdom 测不到，需要真实浏览器，留给房间批次实测）
 
-滚动相关（验收敏感点，**全部没有在真实浏览器里验证**）：
+滚动相关（本批交付时全部没有在真实浏览器里验证；房间批次已实测 1、3–6、8–11，结果见 [C4e](./C4e-chat-room.md)「浏览器实测记录」，7、12、13 仍未单独验证）：
 
 1. 首屏落位：有未读分割线时落在分割线并对齐顶部、且不上报贴底（不推进已读）；没有时落在最新消息。
 2. 首屏落位过程中贴底状态是否出现「false → true」的短暂抖动、50ms 节流是否足以吸收（若没吸收，会多报一次 `atBottomChange`）。
@@ -270,7 +271,7 @@
 | 源测试 | 条数 | 目标测试 | 条数 | 说明 |
 | --- | --- | --- | --- | --- |
 | C/grouper/AgentTurnGrouper.test.ts | 8 | C/grouper/AgentTurnGrouper.test.ts | 8 | 纯函数，断言照搬 |
-| C/structures/ScrollPanel.test.tsx | 9 | C/structures/ScrollPanel.test.ts | 9 | 原版 mock `react-virtuoso`；这里 mock 同接口的适配层，替身把事件监听器按原版的名字放回，断言逐条照搬 |
+| C/structures/ScrollPanel.test.tsx | 9 | C/structures/ScrollPanel.test.ts | 9 + 1 | 补充 1 条：落定时高亮重新计时。原版 mock `react-virtuoso`；这里 mock 同接口的适配层，替身把事件监听器按原版的名字放回，断言逐条照搬 |
 | C/structures/TimelinePanel.test.tsx | 8 | C/structures/TimelinePanel.test.ts | 8 | — |
 | C/structures/TimelineRail.test.tsx | 9 | C/structures/TimelineRail.test.ts | 9 | — |
 | C/hooks/useFileUpload.test.ts | 5 | C/hooks/useFileUpload.test.ts | 5 | `renderHook` 换成直接调用 composable |
@@ -278,12 +279,12 @@
 | C/hooks/useWorkerFileOptions.test.ts | 3 | C/hooks/useWorkerFileOptions.test.ts | 3 | 同上 |
 | C/components/ChatRoomHeader.test.tsx | 4 | C/components/ChatRoomHeader.test.ts | 4 | 本仓库没有 `@testing-library/*`，按角色 / 可访问名的查询在文件内写了等价实现 |
 | C/components/RoomContextTabs.test.tsx | 3 | C/components/RoomContextTabs.test.ts | 3 | — |
-| （无） | — | C/structures/ScrollPanel-virtual-list.test.ts | 10 | 补充：适配层 A–H 的判定与时序（`VList` 换成可控几何的替身） |
+| （无） | — | C/structures/ScrollPanel-virtual-list.test.ts | 30 | 补充：适配层 A–I 的判定与时序（`VList` 换成可控几何的替身）；其中 20 条是平滑定位（近处原生平滑、远处瞬时、落点复核、前插、触顶延后、用户打断、滚动条与消息的区分、瞬时定位未稳定时的请求、等不到滚动结束的 1s 兜底、列表隐藏时保留目标、滚向末条） |
 | （无） | — | C/structures/MessageList.test.ts | 5 | 补充 |
 | （无） | — | C/structures/ThreadPanel.test.ts | 6 | 补充 |
 | （无） | — | C/components/RoomContextPanel.test.ts | 3 | 补充（含 WorkersFilesSidebar 的空态与传给文件面板的参数） |
 
-合计：源 54 → 目标迁移 54（条数不减、断言不放宽，没有 `skip` / `todo`）；补充 24 条不计入迁移条数。目标 13 个测试文件共 78 条。
+合计：源 54 → 目标迁移 54（条数不减、断言不放宽，没有 `skip` / `todo`）；补充 45 条不计入迁移条数。目标 13 个测试文件共 99 条。
 
 ## 需要主控或其他任务配合
 
