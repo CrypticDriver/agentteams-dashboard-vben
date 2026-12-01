@@ -351,7 +351,11 @@ describe('/api/dashboard', () => {
         theme: {
           mode: 'config',
           themes: [
-            { id: 'brand-red', label: '品牌红', tokens: { primary: '#c0392b' } },
+            {
+              id: 'brand-red',
+              label: '品牌红',
+              tokens: { primary: '#c0392b' },
+            },
           ],
           defaultTheme: 'brand-red',
           locked: true,
