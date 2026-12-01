@@ -161,8 +161,8 @@
 
 | 原测试 | 条数 | 覆盖的行为 | 目标有没有别的测试顶上 | 动作 |
 | --- | --- | --- | --- | --- |
-| `components/dashboard/a11y-axe.test.tsx` | 7 + 对比度参数化 | 对外壳、主要卡片、弹窗跑 axe；三主题状态色对比度 | 没有。目标无任何 axe 用例，依赖里没有 `axe-core`（B2a §4 记为不在范围） | 需补测试 |
-| `workers/worker-card.a11y.test.tsx` | 2 | Worker 卡片 axe 扫描 | 没有 | 需补测试 |
+| `components/dashboard/a11y-axe.test.tsx` | 7 + 对比度参数化 | 对外壳、主要卡片、弹窗跑 axe；三主题状态色对比度 | 已有同名 `components/dashboard/a11y-axe.test.ts`：7 条扫描 + 3 条对比度（共 10 条）全部迁移并通过，没有扫出 critical / serious 违规。同原版，扫的是各页初始渲染的容器，弹层没有打开扫 | 已补（见第 8 节 #2） |
+| `workers/worker-card.a11y.test.tsx` | 2 | Worker 卡片 axe 扫描 | 已有同名 `sections/workers/worker-card.a11y.test.ts`：2 条迁移并通过（同原版，只断言 critical，关掉 color-contrast 规则） | 已补（见第 8 节 #2） |
 | `lib/ux-adapt.test.ts` | 22 | 源码静态扫描：44px 触控、窄屏抽屉全屏、语义色 token、焦点环、文件页 375 宽 | 没有 | 需补测试（改写） |
 | `lib/theme/contrast.test.ts` | — | 四主题文本 AA、状态色在 `--card` 上的对比度、`@theme inline` 映射 | 没有。`lib/theme/color.test.ts` 测的是颜色换算函数，不顶替 | 需补测试（改写） |
 | `sections/resource-deletion-lock.test.tsx` | 2 | 删除中：Worker / Team 卡片只保留「详情」可用 | Worker：`worker-card.test.ts` 第 196 行起部分覆盖（遮罩、状态文案、「选择」禁用）；Team：没有，`team-card.vue` 没有任何测试挂载它 | 需补测试 |
@@ -270,7 +270,7 @@
 | # | 结果 | 说明 |
 | --- | --- | --- |
 | 1 | 已做 | 宿主布局 `src/layouts/basic.vue` 挂了 `shell/host-nav-badges.ts`，有单元测试；浏览器里用宿主后端桩跑过后端菜单和静态菜单两种方式。联调中另修了两处：整页加载规范路径不换到菜单路由、运行时停了以后红点残留。详见 `parity/B2a-shell.md` 6.1、`host-menu.md` 第 6 节 |
-| 2 | 未做 | axe 用例要先加 `axe-core` 依赖，等其他在跑的任务结束后统一装 |
+| 2 | 已做 | `axe-core` 已装进 `A` 的开发依赖。`components/dashboard/a11y-axe.test.ts`：原版 10 条（7 条扫描 + 3 条按主题的状态色对比度）全部迁移并通过；`sections/workers/worker-card.a11y.test.ts`：2 条迁移并通过。断言与原版相同（前者 critical / serious 为零，后者 critical 为零），没有扫出这两级违规，没有标预期失败或跳过的用例。对比度 3 条里 `--card` 的取值来源与 `lib/theme/contrast.test.ts` 相同（亮色、深色读宿主设计变量文件，高对比度读 `styles/tokens.css`）；`contrast.test.ts` 没有导出计算函数，这里照抄了一份。局限：同原版，只扫各页初始渲染出来的容器，弹层没有打开扫；jsdom 没有布局，axe 的 color-contrast 规则给不出结论，页面上的实际对比度不靠这组用例把关。axe 另有两处标为「需人工判断」（不算违规，原版同样的写法）：任务看板里没有 role 的 `div` 带 `aria-label="任务状态汇总"`，Worker 列表「更多」按钮的 `aria-label` 与可见文字不一致；Worker 列表分组标题 `h3` 有一条 moderate 的标题层级提示，不在断言范围内 |
 | 3 | 已做 | `lib/ux-adapt.test.ts`：原版 22 条全部迁移，源码扫描改为扫 `.vue`，另加 1 条扫描器自检；全部通过 |
 | 4 | 已做 | `lib/theme/contrast.test.ts`：状态色、高对比度主题的对比度断言已迁移并通过。冷灰白 / 深石墨的 14 条正文文本对没有迁，这两套主题的基础色现在归宿主的设计变量管；`lib/motion.test.ts` 3 条一并迁移。原版把等宽字体映射到 Geist Mono，转写后用系统等宽字体（Geist 字体本来就不加载，观感无差别） |
 | 5 | 已做 | `sections/resource-deletion-lock.test.ts`：删除中的 Worker 卡片「详情仍可点、更多操作禁用」、团队卡片「只保留团队详情可用」两条原样迁移并通过。只在单元测试环境里验了按钮状态，没有在浏览器里对着删除中的卡片点过 |

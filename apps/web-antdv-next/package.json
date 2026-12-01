@@ -115,6 +115,7 @@
   "devDependencies": {
     "@types/three": "catalog:",
     "@vue/test-utils": "catalog:",
+    "axe-core": "catalog:",
     "fast-check": "catalog:",
     "happy-dom": "catalog:",
     "jsdom": "catalog:",
