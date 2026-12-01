@@ -1,3 +1,5 @@
+> **本仓库是什么**：在 [yudao-ui-admin-vben](https://github.com/yudaocode/yudao-ui-admin-vben) 的 `apps/web-antdv-next` 里，把 [AgentTeams Dashboard](https://github.com/agentteams-group/agentteams-dashboard) v1.4.1 的前端从 React / Next.js 转写为 Vue 3 + TypeScript。启动说明、逐页功能对照和验收用例见 [agentteams-docs/README.md](./agentteams-docs/README.md)。以下是宿主工程原有的 README。
+
 # 严肃声明：现在、未来都不会有商业版本，所有代码全部开源
 
 **「我喜欢写代码，乐此不疲」**  

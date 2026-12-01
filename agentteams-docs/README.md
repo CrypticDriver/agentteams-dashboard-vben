@@ -90,3 +90,9 @@ pnpm check:type                            # 全仓库类型检查（提交钩�
 | [audit/unported-audit.md](./audit/unported-audit.md) | 源端文件逐个核对：哪些已转写、哪些没有以及原因 |
 | [PORTING-GUIDE.md](./PORTING-GUIDE.md) | 转写约定（继续开发时看） |
 | [inventory/](./inventory/) | 源端接口契约、鉴权、导航的盘点 |
+
+## 7. 来源与许可
+
+- `apps/web-antdv-next/src/agentteams/` 转写自 [AgentTeams Dashboard](https://github.com/agentteams-group/agentteams-dashboard) v1.4.1（提交 `89abfcb0f778869d71d7c8b037de90cb278f1a98`），原项目采用 Apache License 2.0；许可证副本和改动说明见该目录下的 `LICENSE`、`NOTICE`。
+- 宿主工程是 [yudao-ui-admin-vben](https://github.com/yudaocode/yudao-ui-admin-vben)（提交 `a58e85e5e3de8705b833ef3b29dd689a0e9728b9`），基于 Vue Vben Admin，采用 MIT 许可，见仓库根目录 `LICENSE`。
+- 模拟服务里的账号、团队、消息等全部是虚构的样例数据。

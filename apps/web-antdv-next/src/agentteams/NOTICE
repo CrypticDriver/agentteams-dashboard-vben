@@ -1,0 +1,24 @@
+AgentTeams Dashboard — Vue 3 port
+
+This directory is a Vue 3 + TypeScript port of the AgentTeams Dashboard front end.
+
+Original work:
+  AgentTeams Dashboard v1.4.1
+  https://github.com/agentteams-group/agentteams-dashboard
+  commit 89abfcb0f778869d71d7c8b037de90cb278f1a98
+  Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
+
+Changes from the original:
+  - React / Next.js components, hooks and stores rewritten as Vue 3 single-file
+    components, composables and Pinia-backed stores.
+  - UI primitives (shadcn / Radix) replaced by wrappers over antdv-next;
+    recharts, React Flow and react-virtuoso replaced by echarts, Vue Flow and virtua.
+  - Request, session and access handling gathered into src/agentteams/core.
+  - The Next.js server-side proxy layer is not included; the port calls the same
+    HTTP contract.
+
+This port is distributed under the same Apache License, Version 2.0.
+
+The host application (the rest of this repository) is yudao-ui-admin-vben,
+based on Vue Vben Admin, and is licensed under the MIT License (see LICENSE at
+the repository root).
